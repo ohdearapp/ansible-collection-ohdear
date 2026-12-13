@@ -14,6 +14,13 @@
         url: https://leak.example.com
         team_id: 1
 
+    - name: Pass the token with a trailing newline and a control character after it
+      ohdearapp.ohdear.monitor:
+        api_token: "{{ lookup('ansible.builtin.env', 'OHDEAR_TOKEN') }}\n\u0007"
+        url: https://leak.example.com
+        team_id: 1
+      ignore_errors: true
+
     - name: Fail on a monitor that does not exist
       ohdearapp.ohdear.monitor:
         api_token: "{{ lookup('ansible.builtin.env', 'OHDEAR_TOKEN') }}"

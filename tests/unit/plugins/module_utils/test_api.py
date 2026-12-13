@@ -158,3 +158,12 @@ def test_list_monitors_follows_every_page(client, fake, monkeypatch):
 )
 def test_can_access_monitor(me, team_id, monitor_id, expected):
     assert _api.can_access_monitor(me, team_id, monitor_id) is expected
+
+
+def test_a_header_python_refuses_gives_an_error_without_the_header(fake):
+    client = _api.OhDearClient(fake.url, TOKEN + "\n")
+
+    with pytest.raises(_api.OhDearError) as error:
+        client.me()
+
+    assert str(error.value) == "Could not send GET /api/me to the Oh Dear API at %s: ValueError" % fake.url

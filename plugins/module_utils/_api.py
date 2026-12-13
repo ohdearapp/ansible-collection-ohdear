@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import socket
@@ -135,6 +136,10 @@ class OhDearClient:
                     continue
                 message = "Could not reach the Oh Dear API at %s for %s %s: %s"
                 raise OhDearError(message % (self.base_url, method, path, _reason(error))) from error
+            except (ValueError, http.client.HTTPException) as error:
+                # The message of these errors can quote a request header, and so the token.
+                message = "Could not send %s %s to the Oh Dear API at %s: %s"
+                raise OhDearError(message % (method, path, self.base_url, type(error).__name__)) from None
 
     @staticmethod
     def _should_retry(method, status):
@@ -248,15 +253,20 @@ class OhDearClient:
 def client_from_module(module):
     """Validates the connection options and returns a client, or fails the module."""
     params = module.params
-    if not params.get("api_token"):
+    api_token = (params.get("api_token") or "").strip()
+    if not api_token:
         module.fail_json(msg="Missing Oh Dear API token. Set api_token, or the OHDEAR_TOKEN environment variable.")
+    # A vaulted or exported token often ends in a newline. Python refuses such a header
+    # and quotes it in the error, so the token would show up in the task output.
+    if any(character.isspace() or ord(character) < 32 for character in api_token):
+        module.fail_json(msg="api_token contains a space or a control character. Check api_token, or OHDEAR_TOKEN.")
     api_url = params.get("api_url") or DEFAULT_API_URL
     if not URL_PATTERN.fullmatch(api_url):
         module.fail_json(msg="api_url %s. Check api_url, or the OHDEAR_API_URL environment variable." % URL_MESSAGE)
     team_id = params.get("team_id")
     if team_id is not None and team_id < 1:
         module.fail_json(msg="team_id must be 1 or more, got %d. Leave team_id out to use OHDEAR_TEAM_ID." % team_id)
-    return OhDearClient(api_url, params["api_token"])
+    return OhDearClient(api_url, api_token)
 
 
 def is_marked_for_deletion(monitor):

@@ -371,3 +371,18 @@ def test_validation_errors_from_the_api_are_shown_per_field(run, fake):
     assert result["failed"] is True
     assert result["status"] == 422
     assert "url: You've already added this monitor a couple of times." in result["msg"]
+
+
+def test_a_token_with_a_trailing_newline_is_trimmed(run, fake):
+    result = run(monitor, api_token=TOKEN + "\n", url="https://example.com", team_id=TEAM_ID)
+
+    assert result["changed"] is True
+
+
+def test_a_token_with_a_control_character_fails_without_showing_it(run, fake):
+    result = run(monitor, api_token=TOKEN + "\rX", url="https://example.com", team_id=TEAM_ID)
+
+    assert result["failed"] is True
+    assert "control character" in result["msg"]
+    assert TOKEN not in result["msg"]
+    assert fake.api_requests() == []
