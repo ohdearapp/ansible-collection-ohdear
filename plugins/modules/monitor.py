@@ -15,6 +15,7 @@ description:
   - "The module finds the monitor in one of two ways:"
   - With O(id), it uses that monitor. This is the only way to change the url of a monitor.
   - Without O(id), it looks in the team O(team_id) for an HTTP monitor with this exact O(url).
+    This needs an API token with full access, because a token limited to some monitors cannot see the others.
     One url can be monitored up to 10 times per team. When more than one monitor matches, the
     module fails and lists their IDs. Set O(id) to pick one.
 author:
@@ -258,6 +259,14 @@ class MonitorModule:
                     "Missing team_id. Set team_id on the task, in module_defaults, or in the OHDEAR_TEAM_ID "
                     "environment variable. Or set id to manage a monitor by its ID."
                 )
+            )
+
+        # A token without full access only lists its own monitors. A hidden monitor with
+        # the same url would look absent, so the task could create a duplicate or skip a delete.
+        if not (self.client.me().get("capabilities") or {}).get("full_access"):
+            self.module.fail_json(
+                msg="api_token only has access to some monitors, so the module cannot look a monitor up by its url. "
+                "Set id."
             )
 
         url = self.params["url"]

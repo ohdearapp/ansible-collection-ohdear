@@ -443,3 +443,16 @@ def test_check_mode_predicts_the_same_create_diff_as_a_real_run(run, fake):
     applied = run(monitor, diff=True, **args)
 
     assert predicted["diff"]["after"] == applied["diff"]["after"]
+
+
+def test_a_limited_token_cannot_look_a_monitor_up_by_url(run, fake, writes):
+    own = fake.add_monitor("https://example.com", TEAM_ID)
+    fake.add_monitor("https://example.org", TEAM_ID)
+    fake.full_access = False
+    fake.token_monitor_ids = [own["id"]]
+
+    result = run(monitor, url="https://example.org", team_id=TEAM_ID, state="absent")
+
+    assert result["failed"] is True
+    assert "Set id" in result["msg"]
+    assert writes() == []

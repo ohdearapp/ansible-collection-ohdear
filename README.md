@@ -85,7 +85,7 @@ Every task is idempotent. A second run reports `changed: false`. `--check` shows
 Ansible keeps no state file. So each task looks the monitor up in Oh Dear:
 
 - **With `id`**, the task uses the monitor with that ID. This is the only way to change the url of a monitor. Oh Dear keeps the monitor and its history.
-- **Without `id`**, the task looks in the team `team_id` for an HTTP monitor with exactly this `url`.
+- **Without `id`**, the task looks in the team `team_id` for an HTTP monitor with exactly this `url`. This needs a token with full access, because a token limited to some monitors cannot see the others.
 
 One url can be monitored up to 10 times per team. When more than one monitor matches, the task fails and lists their IDs. It never guesses. Set `id` to pick one.
 
