@@ -34,7 +34,9 @@ jobs:
         uses: ansible-community/antsibull-nox@df367a3e6695b8c85222124f954bd37c27a8b396  # 1.11.1
 
   changelog:
-    name: Changelog fragments
+    name: Changelog fragment
+    # ansible-test's changelog sanity test already lints the fragments on every run.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the collection
@@ -42,16 +44,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Lint the fragments
-        run: |
-          python -m pip install --disable-pip-version-check antsibull-changelog==0.38.0
-          antsibull-changelog lint
       - name: Require a fragment when a pull request changes plugins
-        if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
