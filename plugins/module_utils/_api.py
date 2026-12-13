@@ -121,6 +121,8 @@ class OhDearClient:
                     timeout=TIMEOUT_SECONDS,
                     # A redirect could send the token to another host, so it is an error instead.
                     follow_redirects="none",
+                    # open_url would otherwise replace the token with credentials from ~/.netrc.
+                    use_netrc=False,
                 )
                 return self._decode(method, path, response.getcode(), response.read())
             except HTTPError as error:

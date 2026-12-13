@@ -177,3 +177,14 @@ def test_a_redirect_is_an_error_and_is_not_followed(client, fake):
 
     assert "a redirect to http://127.0.0.2:%d/api/me. Set api_url to that URL." % fake.port in str(error.value)
     assert fake.api_requests() == ["GET /api/me"]
+
+
+def test_a_netrc_entry_does_not_replace_the_token(fake, tmp_path, monkeypatch):
+    netrc = tmp_path / "netrc"
+    netrc.write_text("default login someone password something-else\n")
+    netrc.chmod(0o600)
+    monkeypatch.setenv("NETRC", str(netrc))
+
+    _api.OhDearClient(fake.url, TOKEN).me()
+
+    assert fake.last_request_headers["Authorization"] == "Bearer " + TOKEN
