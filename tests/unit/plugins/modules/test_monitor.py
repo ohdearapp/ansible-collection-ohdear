@@ -395,3 +395,15 @@ def test_an_empty_team_id_environment_variable_counts_as_not_set(run, fake, monk
 
     assert result["failed"] is True
     assert "Missing team_id" in result["msg"]
+
+
+def test_an_id_of_a_monitor_that_is_not_http_fails_without_changing_it(run, fake, writes):
+    ping = fake.add_monitor("https://example.com", TEAM_ID, monitor_type="ping")
+
+    updated = run(monitor, id=ping["id"], url="https://example.org", checks={"uptime": True})
+    deleted = run(monitor, id=ping["id"], state="absent")
+
+    assert updated["failed"] is True
+    assert deleted["failed"] is True
+    assert "is a ping monitor" in deleted["msg"]
+    assert writes() == []

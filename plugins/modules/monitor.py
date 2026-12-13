@@ -238,6 +238,9 @@ class MonitorModule:
         monitor_id = self.params["id"]
         if monitor_id is not None:
             monitor = get_monitor_by_id(self.client, monitor_id, self.team_id)
+            if monitor is not None and monitor.get("type") != "http":
+                message = "Monitor %d is a %s monitor. This module only manages HTTP monitors."
+                self.module.fail_json(msg=message % (monitor_id, monitor.get("type")))
             if monitor is not None and self.team_id is not None and monitor.get("team_id") != self.team_id:
                 self.module.fail_json(
                     msg=(
