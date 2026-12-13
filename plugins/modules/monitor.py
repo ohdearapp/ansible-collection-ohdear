@@ -88,7 +88,7 @@ options:
 extends_documentation_fragment:
   - ohdearapp.ohdear.api
   - ohdearapp.ohdear.attributes
-  - ohdearapp.ohdear.attributes.ACTIONABLE
+  - ohdearapp.ohdear.attributes.actionable
 notes:
   - Oh Dear has no way to create a monitor with a given ID. So when a monitor is deleted in Oh Dear, a task
     that sets O(id) fails instead of creating a new monitor. Remove O(id) to create a new one.

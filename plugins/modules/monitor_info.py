@@ -38,7 +38,7 @@ options:
 extends_documentation_fragment:
   - ohdearapp.ohdear.api
   - ohdearapp.ohdear.attributes
-  - ohdearapp.ohdear.attributes.INFO_MODULE
+  - ohdearapp.ohdear.attributes.info_module
 seealso:
   - module: ohdearapp.ohdear.monitor
 """

@@ -1,0 +1,212 @@
+---
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Manage a monitor from start to end
+  hosts: localhost
+  gather_facts: false
+  module_defaults:
+    group/ohdearapp.ohdear.all:
+      team_id: 1
+  vars:
+    fake: "{{ lookup('ansible.builtin.env', 'OHDEAR_API_URL') }}/_fake"
+  tasks:
+    - name: Create in check mode
+      ohdearapp.ohdear.monitor:
+        url: https://example.com
+      check_mode: true
+      diff: true
+      register: check_create
+
+    - name: Check that check mode created nothing
+      ohdearapp.ohdear.monitor_info:
+      register: nothing
+
+    - name: Assert the check mode result
+      ansible.builtin.assert:
+        that:
+          - check_create is changed
+          - check_create.diff.before == {}
+          - check_create.diff.after.url == 'https://example.com'
+          - check_create.monitor.id is none
+          - nothing.monitors == []
+
+    - name: Create
+      ohdearapp.ohdear.monitor:
+        url: https://example.com
+      register: created
+
+    - name: Create again
+      ohdearapp.ohdear.monitor:
+        url: https://example.com
+      register: created_again
+
+    - name: Assert the create is idempotent and gets the default checks
+      ansible.builtin.assert:
+        that:
+          - created is changed
+          - created_again is not changed
+          - created_again.monitor.id == created.monitor.id
+          - created.monitor.checks.uptime
+          - created.monitor.checks.lighthouse
+          - not created.monitor.checks.cron
+
+    - name: Manage the checks
+      ohdearapp.ohdear.monitor:
+        url: https://example.com
+        checks:
+          uptime: true
+          dns: true
+      diff: true
+      register: toggled
+
+    - name: Manage the same checks again
+      ohdearapp.ohdear.monitor:
+        url: https://example.com
+        checks:
+          uptime: true
+          dns: true
+      register: toggled_again
+
+    - name: Assert that the checks match and unmanaged checks were left alone
+      ansible.builtin.assert:
+        that:
+          - toggled is changed
+          - toggled_again is not changed
+          - toggled.diff.before.checks.broken_links
+          - not toggled.diff.after.checks.broken_links
+          - toggled.monitor.checks == toggled.monitor.checks | combine(expected)
+      vars:
+        expected:
+          uptime: true
+          performance: true
+          dns: true
+          broken_links: false
+          certificate_health: false
+          mixed_content: false
+          lighthouse: true
+
+    - name: Give the monitor report recipients, the way a user does in the Oh Dear UI
+      ansible.builtin.uri:
+        url: "{{ fake }}/monitors/{{ created.monitor.id }}/recipients"
+        method: PUT
+        body_format: json
+        body:
+          emails: [ops@example.com]
+        status_code: 204
+
+    - name: Change the url in check mode
+      ohdearapp.ohdear.monitor:
+        id: "{{ created.monitor.id }}"
+        url: https://www.example.com
+        checks:
+          uptime: true
+          dns: true
+      check_mode: true
+      register: check_url
+
+    - name: Change the url
+      ohdearapp.ohdear.monitor:
+        id: "{{ created.monitor.id }}"
+        url: https://www.example.com
+        checks:
+          uptime: true
+          dns: true
+      register: new_url
+
+    - name: Change the url again
+      ohdearapp.ohdear.monitor:
+        id: "{{ created.monitor.id }}"
+        url: https://www.example.com
+        checks:
+          uptime: true
+          dns: true
+      register: new_url_again
+
+    - name: Read the monitor from the fake
+      ansible.builtin.uri:
+        url: "{{ fake }}/monitors/{{ created.monitor.id }}"
+      register: stored
+
+    - name: Assert the url changed in place and the recipients were kept
+      ansible.builtin.assert:
+        that:
+          - check_url is changed
+          - check_url.monitor.url == 'https://www.example.com'
+          - new_url is changed
+          - new_url_again is not changed
+          - new_url.monitor.id == created.monitor.id
+          - stored.json.url == 'https://www.example.com'
+          - stored.json.send_report_to_emails == ['ops@example.com']
+
+    - name: Refuse an https-only check on an http url
+      ohdearapp.ohdear.monitor:
+        url: http://example.net
+        checks:
+          certificate_health: true
+      register: https_only
+      ignore_errors: true
+
+    - name: Add a second monitor for the same url
+      ansible.builtin.uri:
+        url: "{{ fake }}/monitors"
+        method: POST
+        body_format: json
+        body:
+          url: https://www.example.com
+          team_id: 1
+        status_code: 201
+      register: duplicate
+
+    - name: Try to manage the url that is now monitored twice
+      ohdearapp.ohdear.monitor:
+        url: https://www.example.com
+      register: ambiguous
+      ignore_errors: true
+
+    - name: Assert the failures explain themselves
+      ansible.builtin.assert:
+        that:
+          - https_only is failed
+          - "'certificate_health check on an https url' in https_only.msg"
+          - ambiguous is failed
+          - "'Set id to pick one' in ambiguous.msg"
+
+    - name: Delete the duplicate by id
+      ohdearapp.ohdear.monitor:
+        id: "{{ duplicate.json.id }}"
+        state: absent
+
+    - name: Delete in check mode
+      ohdearapp.ohdear.monitor:
+        url: https://www.example.com
+        state: absent
+      check_mode: true
+      register: check_delete
+
+    - name: Delete
+      ohdearapp.ohdear.monitor:
+        url: https://www.example.com
+        state: absent
+      register: deleted
+
+    - name: Delete again
+      ohdearapp.ohdear.monitor:
+        url: https://www.example.com
+        state: absent
+      register: deleted_again
+
+    - name: Delete again by id
+      ohdearapp.ohdear.monitor:
+        id: "{{ created.monitor.id }}"
+        state: absent
+      register: deleted_by_id
+
+    - name: Assert the delete is idempotent
+      ansible.builtin.assert:
+        that:
+          - check_delete is changed
+          - deleted is changed
+          - deleted_again is not changed
+          - deleted_by_id is not changed

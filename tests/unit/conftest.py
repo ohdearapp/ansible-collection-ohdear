@@ -9,7 +9,7 @@ import json
 import pytest
 from ansible.module_utils.testing import patch_module_args
 
-from ansible_collections.ohdearapp.ohdear.tests.fake_ohdear.server import FakeOhDear
+from ansible_collections.ohdearapp.ohdear.tests.integration.targets.setup_fake_ohdear.fake_ohdear import FakeOhDear
 
 TOKEN = "unit-test-token-4f1c9a"
 TEAM_ID = 1

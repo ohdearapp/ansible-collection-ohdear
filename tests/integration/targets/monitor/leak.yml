@@ -1,0 +1,22 @@
+---
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# runme.sh runs this with -vvvv and checks that the API token is nowhere in the output.
+- name: Use the token in a task that succeeds and in one that fails
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create a monitor, passing the token as a task option
+      ohdearapp.ohdear.monitor:
+        api_token: "{{ lookup('ansible.builtin.env', 'OHDEAR_TOKEN') }}"
+        url: https://leak.example.com
+        team_id: 1
+
+    - name: Fail on a monitor that does not exist
+      ohdearapp.ohdear.monitor:
+        api_token: "{{ lookup('ansible.builtin.env', 'OHDEAR_TOKEN') }}"
+        id: 999
+        url: https://leak.example.com
+        team_id: 1
