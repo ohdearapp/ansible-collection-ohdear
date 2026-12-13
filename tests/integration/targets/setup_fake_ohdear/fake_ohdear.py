@@ -158,8 +158,6 @@ class FakeOhDear:
         with self.lock:
             return list(self.requests)
 
-    # Internals.
-
     def _new_monitor(self, url, team_id, monitor_type="http"):
         monitor = {
             "id": self.next_id,

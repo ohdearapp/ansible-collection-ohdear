@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
-# The User-Agent carries this version. A unit test checks that it equals the version
-# in galaxy.yml, because galaxy.yml is not shipped to the hosts that run a module.
+# The User-Agent carries this version. It is a copy of the version in galaxy.yml, because
+# galaxy.yml is not shipped to the hosts that run a module. A unit test checks that the
+# two are the same.
 COLLECTION_VERSION = "1.0.0"
