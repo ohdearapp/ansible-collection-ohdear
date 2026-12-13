@@ -10,14 +10,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import re
 import socket
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from ansible.module_utils.basic import env_fallback
 from ansible.module_utils.common.text.converters import to_native, to_text
+from ansible.module_utils.errors import AnsibleFallbackNotFound
 from ansible.module_utils.urls import ConnectionError as UrlsConnectionError
 from ansible.module_utils.urls import SSLValidationError, open_url
 
@@ -52,13 +53,25 @@ USER_AGENT = "ansible-collection-ohdear/%s (https://github.com/ohdearapp/ansible
 def ohdear_argument_spec():
     """Returns the options every module in this collection takes to reach the API.
 
-    plugins/doc_fragments/api.py documents the same options. Keep the two in step.
+    plugins/doc_fragments/api.py documents the same options. Change both together.
     """
     return dict(
-        api_token=dict(type="str", no_log=True, fallback=(env_fallback, ["OHDEAR_TOKEN"])),
-        api_url=dict(type="str", default=DEFAULT_API_URL, fallback=(env_fallback, ["OHDEAR_API_URL"])),
-        team_id=dict(type="int", fallback=(env_fallback, ["OHDEAR_TEAM_ID"])),
+        api_token=dict(type="str", no_log=True, fallback=(_non_empty_env, ["OHDEAR_TOKEN"])),
+        api_url=dict(type="str", default=DEFAULT_API_URL, fallback=(_non_empty_env, ["OHDEAR_API_URL"])),
+        team_id=dict(type="int", fallback=(_non_empty_env, ["OHDEAR_TEAM_ID"])),
     )
+
+
+def _non_empty_env(name):
+    """Reads an environment variable for an option, and treats an empty one as not set.
+
+    Ansible's own env_fallback returns the empty string, and an empty OHDEAR_TEAM_ID
+    then fails to convert to a number. The Terraform provider treats it as not set.
+    """
+    value = os.environ.get(name, "")
+    if not value:
+        raise AnsibleFallbackNotFound
+    return value
 
 
 class OhDearError(Exception):
@@ -269,12 +282,14 @@ def client_from_module(module):
     # and quotes it in the error, so the token would show up in the task output.
     if any(character.isspace() or ord(character) < 32 for character in api_token):
         module.fail_json(msg="api_token contains a space or a control character. Check api_token, or OHDEAR_TOKEN.")
-    api_url = params.get("api_url") or DEFAULT_API_URL
+    api_url = params["api_url"]
     if not URL_PATTERN.fullmatch(api_url):
-        module.fail_json(msg="api_url %s. Check api_url, or the OHDEAR_API_URL environment variable." % URL_MESSAGE)
+        message = "api_url %s, got %r. Check api_url, or the OHDEAR_API_URL environment variable."
+        module.fail_json(msg=message % (URL_MESSAGE, api_url))
     team_id = params.get("team_id")
     if team_id is not None and team_id < 1:
-        module.fail_json(msg="team_id must be 1 or more, got %d. Leave team_id out to use OHDEAR_TEAM_ID." % team_id)
+        message = "team_id must be 1 or more, got %d. Check team_id, or the OHDEAR_TEAM_ID environment variable."
+        module.fail_json(msg=message % team_id)
     return OhDearClient(api_url, api_token)
 
 

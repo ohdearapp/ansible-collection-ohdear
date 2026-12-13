@@ -386,3 +386,12 @@ def test_a_token_with_a_control_character_fails_without_showing_it(run, fake):
     assert "control character" in result["msg"]
     assert TOKEN not in result["msg"]
     assert fake.api_requests() == []
+
+
+def test_an_empty_team_id_environment_variable_counts_as_not_set(run, fake, monkeypatch):
+    monkeypatch.setenv("OHDEAR_TEAM_ID", "")
+
+    result = run(monitor, url="https://example.com")
+
+    assert result["failed"] is True
+    assert "Missing team_id" in result["msg"]
