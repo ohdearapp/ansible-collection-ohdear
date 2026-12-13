@@ -12,15 +12,14 @@ import http.client
 import json
 import os
 import re
-import socket
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 from ansible.module_utils.common.text.converters import to_native, to_text
 from ansible.module_utils.errors import AnsibleFallbackNotFound
 from ansible.module_utils.urls import ConnectionError as UrlsConnectionError
-from ansible.module_utils.urls import SSLValidationError, open_url
+from ansible.module_utils.urls import open_url
 
 from ansible_collections.ohdearapp.ohdear.plugins.module_utils._version import COLLECTION_VERSION
 
@@ -31,15 +30,11 @@ DEFAULT_API_URL = "https://ohdear.app"
 URL_PATTERN = re.compile(r"https?://[^\s/]+(/\S*)?")
 URL_MESSAGE = "must be an http:// or https:// URL with a host"
 
-# The checks the monitor module can switch on and off.
 MANAGED_CHECKS = ("uptime", "broken_links", "certificate_health", "mixed_content", "dns")
 
-# Oh Dear can only run these checks on an https url.
 HTTPS_ONLY_CHECKS = ("certificate_health", "mixed_content")
 
-TIMEOUT_SECONDS = 60
 MAX_RETRIES = 3
-RETRY_WAIT_SECONDS = 5
 RETRY_MAX_WAIT_SECONDS = 20
 
 # The largest page the monitor list returns.
@@ -75,10 +70,10 @@ def _non_empty_env(name):
 
 
 class OhDearError(Exception):
-    """An error from the Oh Dear API, or from reaching it.
+    """Carries an error answer from the Oh Dear API, or the reason the API could not be reached.
 
     api_message is the "message" field of the API's JSON answer. It is None when the
-    answer was not JSON, for example an error page from a proxy.
+    answer has no such field, for example an error page from a proxy.
     """
 
     def __init__(self, message, status=None, api_message=None):
@@ -109,8 +104,9 @@ class OhDearClient:
         """Sends one request and returns the decoded JSON answer, or None for an empty one.
 
         A 429 is retried for every method, because the API refused the request before it
-        did anything. A connection error and a 502, 503 or 504 are only retried for GET:
-        a POST that timed out may still have created a monitor.
+        did anything. A connection error and a 502, 503 or 504 are only retried for GET.
+        A request with another method may already have been applied, and a second
+        POST /api/monitors would create a second monitor.
         """
         url = self.base_url + path
         if query:
@@ -131,7 +127,7 @@ class OhDearClient:
                     headers=headers,
                     method=method,
                     http_agent=USER_AGENT,
-                    timeout=TIMEOUT_SECONDS,
+                    timeout=60,
                     # A redirect could send the token to another host, so it is an error instead.
                     follow_redirects="none",
                     # open_url would otherwise replace the token with credentials from ~/.netrc.
@@ -145,7 +141,7 @@ class OhDearClient:
                     self._sleep(self._wait_seconds(attempt, error.headers.get("Retry-After")))
                     continue
                 raise self._error(method, path, error.code, raw, error.headers) from None
-            except (URLError, UrlsConnectionError, SSLValidationError, socket.timeout, OSError) as error:
+            except (UrlsConnectionError, OSError) as error:
                 if attempt < MAX_RETRIES and method == "GET":
                     attempt += 1
                     self._sleep(self._wait_seconds(attempt))
@@ -165,13 +161,13 @@ class OhDearClient:
 
     @staticmethod
     def _wait_seconds(attempt, retry_after=None):
-        # isdecimal, not isdigit: "²" is a digit that int() refuses.
+        # isdigit() would accept "²", which int() refuses.
         if retry_after is not None and retry_after.strip().isdecimal():
             return min(int(retry_after), RETRY_MAX_WAIT_SECONDS)
-        return min(RETRY_WAIT_SECONDS * 2 ** (attempt - 1), RETRY_MAX_WAIT_SECONDS)
+        return min(5 * 2 ** (attempt - 1), RETRY_MAX_WAIT_SECONDS)
 
     def _decode(self, method, path, status, raw):
-        text = to_text(raw or b"", errors="surrogate_or_replace")
+        text = to_text(raw, errors="surrogate_or_replace")
         if not text.strip():
             return None
         try:
@@ -181,7 +177,7 @@ class OhDearClient:
             raise OhDearError(message % (method, path, status, _snippet(text)), status=status) from None
 
     def _error(self, method, path, status, raw, headers):
-        text = to_text(raw or b"", errors="surrogate_or_replace")
+        text = to_text(raw, errors="surrogate_or_replace")
         prefix = "Oh Dear answered %s %s with HTTP %d" % (method, path, status)
         if 300 <= status < 400:
             location = headers.get("Location") if headers is not None else None
@@ -214,8 +210,6 @@ class OhDearClient:
             lines.append("Check api_token, or the OHDEAR_TOKEN environment variable.")
         return OhDearError("\n".join(lines), status=status, api_message=api_message)
 
-    # The endpoints the modules use.
-
     def me(self):
         return self.request("GET", "/api/me")
 
@@ -223,9 +217,9 @@ class OhDearClient:
         return self.request("GET", "/api/monitors/%d" % monitor_id)
 
     def list_monitors(self, team_id=None):
-        """Returns every monitor the token can see, following the pages of the list.
+        """Returns every monitor the token can see, or only those in team_id when it is set.
 
-        The API leaves out monitors that are marked for deletion.
+        It follows every page of the list. The API leaves out monitors that are marked for deletion.
         """
         monitors = []
         page = 1
@@ -293,11 +287,6 @@ def client_from_module(module):
     return OhDearClient(api_url, api_token)
 
 
-def is_marked_for_deletion(monitor):
-    """Tells whether a monitor is deleted. The API keeps answering for it until a job removes it."""
-    return bool(monitor.get("marked_for_deletion_at"))
-
-
 def access_problem(me, team_id, monitor_id):
     """Explains why the token behind GET /api/me cannot see a monitor in this team, or returns None.
 
@@ -340,7 +329,8 @@ def get_monitor_by_id(client, monitor_id, team_id):
                 "Oh Dear answered 404 for monitor %d, and %s" % (monitor_id, problem), status=404
             ) from None
         return None
-    if is_marked_for_deletion(monitor):
+    # The API keeps answering for a deleted monitor until a job removes it.
+    if monitor.get("marked_for_deletion_at"):
         return None
     return monitor
 
