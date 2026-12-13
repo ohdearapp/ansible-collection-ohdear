@@ -9,6 +9,12 @@
   vars:
     fake: "{{ lookup('ansible.builtin.env', 'OHDEAR_API_URL') }}/_fake"
   tasks:
+    - name: Refuse to run against anything but the fake Oh Dear API on this machine
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'OHDEAR_API_URL') is match('http://127\\.0\\.0\\.1:[0-9]+$')
+        fail_msg: Run this playbook through runme.sh, which starts the fake API and points OHDEAR_API_URL at it.
+
     - name: Add monitors in two teams
       ansible.builtin.uri:
         url: "{{ fake }}/monitors"
