@@ -16,6 +16,8 @@ attributes:
       - ohdearapp.ohdear.all
   check_mode:
     description: Can run in C(check_mode) and return changed status prediction without modifying target.
+  diff_mode:
+    description: Returns details on what has changed, or would change in C(check_mode), when in diff mode.
 """
 
     # For a module that changes things in Oh Dear.
@@ -24,7 +26,6 @@ attributes:
   check_mode:
     support: full
   diff_mode:
-    description: Returns details on what has changed, or would change in C(check_mode), when in diff mode.
     support: full
 """
 
@@ -36,7 +37,6 @@ attributes:
     details:
       - This action does not modify state.
   diff_mode:
-    description: Returns details on what has changed, or would change in C(check_mode), when in diff mode.
     support: N/A
     details:
       - This action does not modify state.

@@ -77,7 +77,7 @@ What works the same
 
 - Without ``checks``, both leave every check alone, and a new monitor gets Oh Dear's default checks.
 - With ``checks``, each of the five checks is off unless you set it to ``true``.
-- Neither tool changes the checks it has no option for, such as performance, lighthouse, domain and cron.
+- On an existing monitor, neither tool changes the checks it has no option for, such as lighthouse, domain and cron. A new monitor created with ``checks`` only gets the checks set to ``true`` in both.
 - ``certificate_health`` and ``mixed_content`` on an ``http://`` url is an error in both.
 - A ``team_id`` of ``0`` is an error in both.
 - A new ``url`` changes the monitor in place. Oh Dear keeps its history.

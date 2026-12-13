@@ -6,8 +6,9 @@ from __future__ import annotations
 
 
 class ModuleDocFragment:
-    # The options every module takes to reach the Oh Dear API. ohdear_argument_spec()
-    # in plugins/module_utils/_api.py defines the same options. Keep the two in step.
+    # Documents api_token and api_url, which ohdear_argument_spec() in
+    # plugins/module_utils/_api.py defines. Change both together. Each module documents
+    # team_id itself, because the modules use it in different ways.
     DOCUMENTATION = r"""
 options:
   api_token:
@@ -22,12 +23,6 @@ options:
       - If not set, the module uses the E(OHDEAR_API_URL) environment variable, and then V(https://ohdear.app).
     type: str
     default: https://ohdear.app
-  team_id:
-    description:
-      - The ID of the Oh Dear team.
-      - If not set, the module uses the E(OHDEAR_TEAM_ID) environment variable.
-      - It must be 1 or more.
-    type: int
 notes:
   - Set the connection options once for a play with O(api_token), O(api_url) and O(team_id) in
     C(module_defaults), using the action group C(group/ohdearapp.ohdear.all).

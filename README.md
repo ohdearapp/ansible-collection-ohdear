@@ -93,7 +93,8 @@ One url can be monitored up to 10 times per team. When more than one monitor mat
 
 - **Without `checks`**, the module leaves every check alone. A new monitor gets Oh Dear's default checks.
 - **With `checks`**, the module manages the five checks in it: `uptime`, `broken_links`, `certificate_health`, `mixed_content` and `dns`. Each check is off unless you set it to `true`. A `checks` block in Terraform works the same way.
-- The module never changes other checks, such as performance, lighthouse, domain and cron. The performance check follows the uptime check.
+- On an existing monitor, the module never changes other checks, such as lighthouse, domain and cron. A new monitor created with `checks` only gets the checks you set to `true`, so those other checks start off.
+- The performance check follows the uptime check.
 - `certificate_health` and `mixed_content` need an https url. Setting either one to `true` for an http url is an error.
 
 ### Find existing monitors

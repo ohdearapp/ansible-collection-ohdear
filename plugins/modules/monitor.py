@@ -55,10 +55,12 @@ options:
     description:
       - The checks the module switches on or off.
       - Without O(checks), the module leaves every check alone, and a new monitor gets Oh Dear's default checks.
-      - With O(checks), each check in it is off unless you set it to V(true). This is the same as a
-        C(checks) block in the Terraform provider.
-      - The module never changes checks it has no option for, such as performance, lighthouse, domain and cron.
-        The performance check follows the uptime check.
+      - With O(checks), the module switches off every check below that you do not set to V(true). This is the
+        same as a C(checks) block in the Terraform provider.
+      - On an existing monitor, the module never changes checks it has no option for, such as lighthouse, domain
+        and cron. A new monitor created with O(checks) only gets the checks you set to V(true), so those other
+        checks start off.
+      - The performance check follows the uptime check.
     type: dict
     suboptions:
       uptime:
@@ -89,9 +91,6 @@ extends_documentation_fragment:
   - ohdearapp.ohdear.api
   - ohdearapp.ohdear.attributes
   - ohdearapp.ohdear.attributes.actionable
-notes:
-  - Oh Dear has no way to create a monitor with a given ID. So when a monitor is deleted in Oh Dear, a task
-    that sets O(id) fails instead of creating a new monitor. Remove O(id) to create a new one.
 seealso:
   - module: ohdearapp.ohdear.monitor_info
   - name: Oh Dear API documentation
@@ -113,14 +112,12 @@ EXAMPLES = r"""
       uptime: true
       dns: true
 
-- name: Set the token and team once for a whole play
-  hosts: localhost
-  gather_facts: false
+- name: Set the token and team once for several tasks
   module_defaults:
     group/ohdearapp.ohdear.all:
       api_token: "{{ ohdear_token }}"
       team_id: 1234
-  tasks:
+  block:
     - name: Monitor two sites
       ohdearapp.ohdear.monitor:
         url: "{{ item }}"

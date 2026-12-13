@@ -48,7 +48,8 @@ USER_AGENT = "ansible-collection-ohdear/%s (https://github.com/ohdearapp/ansible
 def ohdear_argument_spec():
     """Returns the options every module in this collection takes to reach the API.
 
-    plugins/doc_fragments/api.py documents the same options. Change both together.
+    plugins/doc_fragments/api.py documents api_token and api_url, and each module documents
+    team_id. Change them together.
     """
     return dict(
         api_token=dict(type="str", no_log=True, fallback=(_non_empty_env, ["OHDEAR_TOKEN"])),
