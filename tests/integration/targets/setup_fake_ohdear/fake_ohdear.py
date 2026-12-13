@@ -25,6 +25,7 @@ the real API where the modules depend on it:
   does not exist. The API does this on purpose, so it does not reveal which monitors exist.
 - The monitor list is paginated with page[number] and page[size], like
   spatie/laravel-json-api-paginate. filter[team_id] must name a team of the user.
+- A rejected token answers 401 with {"error": "Unauthenticated."}, not with "message".
 
 Paths under /_fake/ are not part of the API. Tests use them to set up state and to
 make the next responses fail. They need no token.
@@ -294,7 +295,7 @@ def _make_handler(fake):
                     return
 
                 if self.headers.get("Authorization") != "Bearer " + fake.token:
-                    self._send(401, {"message": "Unauthenticated."})
+                    self._send(401, {"error": "Unauthenticated."})
                     return
 
                 status, payload = self._route(method, path, query, body)

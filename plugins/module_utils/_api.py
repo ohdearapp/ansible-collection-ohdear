@@ -177,16 +177,19 @@ class OhDearClient:
             payload = json.loads(text)
         except ValueError:
             payload = None
+        if not isinstance(payload, dict):
+            payload = {}
 
-        if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
-            if text.strip():
-                return OhDearError(
-                    "%s, and the body is not the API's JSON: %s" % (prefix, _snippet(text)), status=status
-                )
-            return OhDearError("%s, with an empty body." % prefix, status=status)
+        # Most errors carry "message". A rejected token carries "error" instead.
+        api_message = payload.get("message") if isinstance(payload.get("message"), str) else None
+        shown = api_message or payload.get("error")
+        if isinstance(shown, str):
+            lines = ["%s: %s" % (prefix, shown)]
+        elif text.strip():
+            lines = ["%s, and the body is not the API's JSON: %s" % (prefix, _snippet(text))]
+        else:
+            lines = ["%s, with an empty body." % prefix]
 
-        api_message = payload["message"]
-        lines = ["%s: %s" % (prefix, api_message)]
         errors = payload.get("errors")
         if isinstance(errors, dict):
             for field in sorted(errors):
