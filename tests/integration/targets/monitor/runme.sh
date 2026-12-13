@@ -3,8 +3,6 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Runs real playbooks against the fake Oh Dear API in tests/integration/targets/setup_fake_ohdear, never against ohdear.app.
-
 set -euo pipefail
 
 python="${ANSIBLE_TEST_PYTHON_INTERPRETER:-python3}"
@@ -35,12 +33,15 @@ export ANSIBLE_LOCALHOST_WARNING=false
 ansible-playbook monitor.yml "$@"
 ansible-playbook monitor_info.yml "$@"
 
-# The token must never show up in the output, not even at the highest verbosity.
 ansible-playbook leak.yml -vvvv > "$workdir/leak.log" 2>&1 || true
 if grep -q "$token" "$workdir/leak.log"; then
   echo "The API token appears in the output of leak.yml:" >&2
   grep -n "$token" "$workdir/leak.log" >&2
   exit 1
 fi
-grep -q "Monitor 999 does not exist" "$workdir/leak.log"
+if ! grep -q "Monitor 999 does not exist" "$workdir/leak.log"; then
+  echo "leak.yml did not reach its last task:" >&2
+  tail -n 40 "$workdir/leak.log" >&2
+  exit 1
+fi
 

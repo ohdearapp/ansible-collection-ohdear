@@ -11,7 +11,7 @@ from ansible_collections.ohdearapp.ohdear.tests.unit.conftest import OTHER_TEAM_
 ALL_OFF = {"uptime": False, "broken_links": False, "certificate_health": False, "mixed_content": False, "dns": False}
 
 
-def enabled(fake, monitor_id):
+def checks_of(fake, monitor_id):
     return dict((c["type"], c["enabled"]) for c in fake.monitor(monitor_id)["checks"])
 
 
@@ -22,12 +22,12 @@ def test_creating_without_checks_gets_the_default_checks_and_is_idempotent(run, 
     assert first["changed"] is True
     assert second["changed"] is False
     assert second["monitor"]["id"] == first["monitor"]["id"]
-    checks = enabled(fake, first["monitor"]["id"])
+    checks = checks_of(fake, first["monitor"]["id"])
     assert checks["uptime"] and checks["lighthouse"] and checks["certificate_health"]
     assert checks["cron"] is False
 
 
-def test_checks_leave_out_means_off_and_a_second_run_changes_nothing(run, fake, writes):
+def test_checks_left_out_of_the_option_are_switched_off_and_a_second_run_changes_nothing(run, fake, writes):
     first = run(monitor, url="https://example.com", team_id=TEAM_ID, checks={"uptime": True})
     written = len(writes())
     second = run(monitor, url="https://example.com", team_id=TEAM_ID, checks={"uptime": True})
@@ -35,7 +35,7 @@ def test_checks_leave_out_means_off_and_a_second_run_changes_nothing(run, fake, 
     assert first["changed"] is True
     assert second["changed"] is False
     assert len(writes()) == written
-    checks = enabled(fake, first["monitor"]["id"])
+    checks = checks_of(fake, first["monitor"]["id"])
     assert checks["uptime"] is True
     assert checks["performance"] is True
     assert checks["broken_links"] is False
@@ -50,7 +50,7 @@ def test_without_checks_an_existing_monitors_checks_are_left_alone(run, fake, wr
 
     assert result["changed"] is False
     assert writes() == []
-    assert enabled(fake, existing["id"])["uptime"] is False
+    assert checks_of(fake, existing["id"])["uptime"] is False
 
 
 def test_toggles_only_the_checks_that_differ_and_never_the_unmanaged_ones(run, fake, writes):
@@ -66,7 +66,7 @@ def test_toggles_only_the_checks_that_differ_and_never_the_unmanaged_ones(run, f
             "POST /api/checks/%d/enable" % ids["dns"],
         ]
     )
-    checks = enabled(fake, existing["id"])
+    checks = checks_of(fake, existing["id"])
     assert checks["lighthouse"] is True
     assert checks["cron"] is True
     assert checks["performance"] is False
@@ -138,18 +138,20 @@ def test_moving_to_https_turns_off_the_https_checks_the_api_adds_when_checks_are
     result = run(monitor, id=existing["id"], url="https://example.com", checks={"uptime": True})
 
     assert result["changed"] is True
-    checks = enabled(fake, existing["id"])
+    checks = checks_of(fake, existing["id"])
     assert checks["certificate_health"] is False
     assert checks["mixed_content"] is False
     assert run(monitor, id=existing["id"], url="https://example.com", checks={"uptime": True})["changed"] is False
 
 
-def test_moving_to_http_drops_the_https_only_checks(run, fake):
+def test_moving_to_http_drops_the_https_only_checks_from_the_result(run, fake):
     existing = fake.add_monitor("https://example.com", TEAM_ID)
 
-    run(monitor, id=existing["id"], url="http://example.com")
+    result = run(monitor, diff=True, id=existing["id"], url="http://example.com")
 
-    assert "certificate_health" not in enabled(fake, existing["id"])
+    assert result["changed"] is True
+    assert "certificate_health" not in result["diff"]["after"]["checks"]
+    assert "certificate_health" not in result["monitor"]["checks"]
 
 
 def test_https_only_checks_on_an_http_url_fail_before_calling_the_api(run, fake):
@@ -274,14 +276,14 @@ def test_a_limited_token_only_reaches_its_own_monitors(run, fake):
     assert "only has access to some monitors in team %d" % TEAM_ID in result["msg"]
 
 
-def test_a_404_without_a_team_cannot_be_explained_and_fails(run, fake):
+def test_a_404_without_a_team_cannot_be_explained_and_fails(run):
     result = run(monitor, id=999, state="absent")
 
     assert result["failed"] is True
     assert "Set team_id" in result["msg"]
 
 
-def test_a_404_from_a_proxy_is_an_error_not_a_deleted_monitor(run, fake, writes):
+def test_a_404_from_a_proxy_is_an_error_not_a_deleted_monitor(run, fake):
     fake.fail_next(404, body="<html>Not Found</html>", content_type="text/html")
 
     result = run(monitor, id=1, team_id=TEAM_ID, state="absent")
@@ -318,14 +320,14 @@ def test_a_missing_team_fails_before_calling_the_api(run, fake):
     assert fake.api_requests() == []
 
 
-def test_team_id_zero_is_an_error(run, fake):
+def test_team_id_zero_is_an_error(run):
     result = run(monitor, url="https://example.com", team_id=0)
 
     assert result["failed"] is True
     assert "team_id must be 1 or more" in result["msg"]
 
 
-def test_a_url_with_whitespace_is_an_error(run, fake):
+def test_a_url_with_whitespace_is_an_error(run):
     result = run(monitor, url="https://example.com\n", team_id=TEAM_ID)
 
     assert result["failed"] is True

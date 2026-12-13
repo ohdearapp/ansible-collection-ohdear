@@ -63,7 +63,7 @@ def test_a_deleted_monitor_gives_an_empty_list(run, fake):
     assert run(monitor_info, id=existing["id"])["monitors"] == []
 
 
-def test_an_id_that_does_not_exist_gives_an_empty_list_when_the_team_is_accessible(run, fake):
+def test_an_id_that_does_not_exist_gives_an_empty_list_when_the_team_is_accessible(run):
     assert run(monitor_info, id=999, team_id=TEAM_ID)["monitors"] == []
 
 
@@ -76,7 +76,7 @@ def test_an_id_the_token_cannot_access_is_an_error(run, fake):
     assert "cannot access monitors in team %d" % OTHER_TEAM_ID in result["msg"]
 
 
-def test_a_team_the_user_is_not_in_gives_the_api_error(run, fake):
+def test_a_team_the_user_is_not_in_gives_the_api_error(run):
     result = run(monitor_info, team_id=OTHER_TEAM_ID)
 
     assert result["failed"] is True

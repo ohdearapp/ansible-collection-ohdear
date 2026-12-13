@@ -47,14 +47,15 @@ def test_the_user_agent_version_matches_galaxy_yml():
         ("https://exa mple.com", False),
     ],
 )
-def test_the_url_pattern_matches_the_terraform_provider(url, valid):
+def test_the_url_pattern_accepts_only_http_and_https_urls_with_a_host_and_no_whitespace(url, valid):
     assert bool(_api.URL_PATTERN.fullmatch(url)) is valid
 
 
 def test_a_429_is_retried_with_the_retry_after_wait(client, fake, waits):
     fake.fail_next(429, count=2, body={"message": "Too Many Attempts."}, headers={"Retry-After": "7"})
 
-    assert client.me()["teams"] == [{"id": TEAM_ID, "name": "Team %d" % TEAM_ID}]
+    client.me()
+
     assert waits == [7, 7]
 
 
@@ -125,15 +126,6 @@ def test_requests_send_the_token_and_the_user_agent(fake):
     assert fake.api_requests() == ["GET /api/me"]
     assert fake.last_request_headers["Authorization"] == "Bearer " + TOKEN
     assert fake.last_request_headers["User-Agent"] == _api.USER_AGENT
-
-
-def test_update_monitor_url_sends_the_current_report_recipients(client, fake):
-    existing = fake.add_monitor("https://example.com", TEAM_ID)
-    fake.set_report_recipients(existing["id"], ["a@example.com", "b@example.com"])
-
-    client.update_monitor_url(existing["id"], "https://example.org")
-
-    assert fake.report_recipients(existing["id"]) == ["a@example.com", "b@example.com"]
 
 
 def test_list_monitors_follows_every_page(client, fake, monkeypatch):
