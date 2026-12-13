@@ -210,7 +210,6 @@ from ansible_collections.ohdearapp.ohdear.plugins.module_utils._api import (
     checks_by_type,
     client_from_module,
     get_monitor_by_id,
-    is_marked_for_deletion,
     monitor_result,
     ohdear_argument_spec,
 )
@@ -268,10 +267,7 @@ class MonitorModule:
         matches = [
             monitor
             for monitor in self.client.list_monitors(self.team_id)
-            if monitor.get("type") == "http"
-            and monitor.get("url") == url
-            and monitor.get("team_id") == self.team_id
-            and not is_marked_for_deletion(monitor)
+            if monitor.get("type") == "http" and monitor.get("url") == url and monitor.get("team_id") == self.team_id
         ]
         if len(matches) > 1:
             ids = ", ".join(str(m.get("id")) for m in sorted(matches, key=lambda m: m.get("id")))
