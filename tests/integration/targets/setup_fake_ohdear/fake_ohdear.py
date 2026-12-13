@@ -2,7 +2,7 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""An in-memory stand-in for the parts of the Oh Dear API that this collection calls.
+"""Serves an in-memory copy of the Oh Dear API endpoints that this collection calls.
 
 The unit and integration tests run against it, so they never create real monitors on
 ohdear.app. A real monitor runs real checks and sends notifications to the team.
@@ -27,10 +27,10 @@ the real API where the modules depend on it:
   spatie/laravel-json-api-paginate. filter[team_id] must name a team of the user.
 - A rejected token answers 401 with {"error": "Unauthenticated."}, not with "message".
 
-Paths under /_fake/ are not part of the API. Tests use them to set up state and to
-make the next responses fail. They need no token.
+Paths under /_fake/ are not part of the API. The integration playbooks use them to set
+up and read state. They need no token.
 
-Run it on its own with: python server.py --port 0 --port-file /tmp/port
+Run it on its own with: python fake_ohdear.py --port-file /tmp/port --token secret --team-id 1
 """
 
 import argparse
@@ -105,22 +105,17 @@ class FakeOhDear:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
         self.port = self.httpd.server_address[1]
         self.url = "http://127.0.0.1:%d" % self.port
-        self.thread = None
 
     def start(self):
         # A short poll interval keeps stop() fast. Each unit test starts its own fake.
-        self.thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-        self.thread.start()
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         return self
 
     def stop(self):
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def serve_forever(self):
-        self.httpd.serve_forever()
-
-    # Setup helpers. Tests call these directly, or through /_fake/ over HTTP.
+    # Setup helpers. Unit tests call these directly, and playbooks through /_fake/.
 
     def add_monitor(self, url, team_id, checks=None, monitor_type="http"):
         """Adds a monitor the way POST /api/monitors would, without any validation."""
@@ -259,7 +254,7 @@ def _make_handler(fake):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, format, *args):  # pylint: disable=redefined-builtin
+        def log_message(self, format, *args):
             pass
 
         def do_GET(self):
@@ -477,25 +472,8 @@ def _make_handler(fake):
             with fake.lock:
                 if method == "GET" and path == "/_fake/unexpected":
                     return 200, {"unexpected": list(fake.unexpected)}
-                if method == "GET" and path == "/_fake/requests":
-                    return 200, {"requests": list(fake.requests)}
                 if method == "POST" and path == "/_fake/monitors":
-                    monitor = fake.add_monitor(
-                        body["url"],
-                        body["team_id"],
-                        body.get("checks"),
-                        body.get("type", "http"),
-                    )
-                    return 201, monitor
-                if method == "POST" and path == "/_fake/fail-next":
-                    fake.fail_next(
-                        body["status"],
-                        body.get("count", 1),
-                        body.get("body"),
-                        body.get("content_type", "application/json"),
-                        body.get("headers"),
-                    )
-                    return 204, None
+                    return 201, fake.add_monitor(body["url"], body["team_id"])
 
                 match = re.match(r"^/_fake/monitors/(\d+)(/recipients)?$", path)
                 if match:
@@ -559,7 +537,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the fake Oh Dear API.")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--port-file", help="Write the port the fake listens on to this file.")
-    parser.add_argument("--token", default=os.environ.get("FAKE_OHDEAR_TOKEN", "fake-token"))
+    parser.add_argument("--token", required=True)
     parser.add_argument("--team-id", type=int, action="append", default=None)
     args = parser.parse_args(argv)
 
@@ -570,7 +548,7 @@ def main(argv=None):
         os.rename(args.port_file + ".tmp", args.port_file)
     sys.stdout.write("fake Oh Dear API listening on %s\n" % fake.url)
     sys.stdout.flush()
-    fake.serve_forever()
+    fake.httpd.serve_forever()
 
 
 if __name__ == "__main__":

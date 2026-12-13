@@ -11,7 +11,7 @@ python="${ANSIBLE_TEST_PYTHON_INTERPRETER:-python3}"
 workdir="$(mktemp -d)"
 token="integration-token-$RANDOM$RANDOM"
 
-"$python" ../setup_fake_ohdear/fake_ohdear.py --port 0 --port-file "$workdir/port" --token "$token" --team-id 1 --team-id 2 \
+"$python" ../setup_fake_ohdear/fake_ohdear.py --port-file "$workdir/port" --token "$token" --team-id 1 --team-id 2 \
   > "$workdir/fake.log" 2>&1 &
 fake_pid=$!
 trap 'kill "$fake_pid" 2>/dev/null || true; rm -rf "${workdir:?}"' EXIT
