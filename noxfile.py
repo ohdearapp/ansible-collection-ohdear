@@ -20,7 +20,6 @@ except ImportError:
 antsibull_nox.load_antsibull_nox_toml()
 
 
-# Allow to run the noxfile with `python noxfile.py`, `pipx run noxfile.py`, or similar.
-# Requires nox >= 2025.02.09
+# Lets `python noxfile.py` and `pipx run noxfile.py` start nox. That needs nox 2025.02.09 or later.
 if __name__ == "__main__":
     nox.main()

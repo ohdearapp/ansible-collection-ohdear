@@ -8,8 +8,8 @@ target-version = "py38"
 
 [lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
-# Modules keep Python 2 style string formatting and dict() calls, which read the same on every Python version.
-ignore = ["UP031", "UP032", "C408", "SIM108"]
+# The code uses % formatting throughout. Converting it to f-strings would only churn it.
+ignore = ["UP031"]
 
 [lint.isort]
 known-first-party = ["ansible_collections.ohdearapp.ohdear"]

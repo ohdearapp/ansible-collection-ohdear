@@ -2,7 +2,8 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# `nox` runs every check below. `nox -l` lists them. CI runs the same sessions.
+# `nox` runs the lint, docs, licence, extra, Galaxy import and ansible-lint checks.
+# The ansible-test sessions need Docker or Podman, so run them by name. `nox -l` lists them all.
 
 version = 1
 
@@ -21,9 +22,8 @@ run_flake8 = false
 run_pylint = false
 run_mypy = false
 run_ruff_check = true
-ruff_check_config = "ruff.toml"
 run_ruff_format = true
-ruff_format_config = "ruff.toml"
+ruff_config = "ruff.toml"
 run_yamllint = true
 yamllint_config = ".yamllint"
 yamllint_config_plugins = ".yamllint-docs"

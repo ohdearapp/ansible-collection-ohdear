@@ -153,7 +153,7 @@ Every pull request that changes `plugins/` needs a [changelog fragment](https://
 ## Releasing
 
 1. Set the new version in `galaxy.yml` and in `plugins/module_utils/_version.py`. The User-Agent carries the second one, and a unit test checks that the two are the same.
-2. Add a fragment with a `release_summary`, then run `antsibull-changelog release`. This writes `CHANGELOG.md` and `CHANGELOG.rst`.
+2. Add a fragment with a `release_summary`, then run `antsibull-changelog release`. This writes `CHANGELOG.md`.
 3. Merge that change to `main`, then push a tag with the version, for example `1.1.0`.
 4. The release workflow builds the collection, attests the tarball and makes a GitHub release. Publishing to Galaxy waits for a maintainer to approve the `galaxy` environment.
 

@@ -27,6 +27,9 @@ build_ignore:
   - .github
   - .gitignore
   - .nox
+  - .pytest_cache
+  - .ruff_cache
+  - .venv
   - .ansible-lint
   - .yamllint
   - .yamllint-docs
