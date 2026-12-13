@@ -432,3 +432,12 @@ def test_check_mode_predicts_that_performance_follows_uptime(run, fake):
 
     assert predicted["monitor"]["checks"] == applied["monitor"]["checks"]
     assert applied["monitor"]["checks"]["performance"] is False
+
+
+def test_check_mode_predicts_the_same_create_diff_as_a_real_run(run, fake):
+    args = dict(url="http://example.com", team_id=TEAM_ID, checks={"uptime": True})
+
+    predicted = run(monitor, check_mode=True, diff=True, **args)
+    applied = run(monitor, diff=True, **args)
+
+    assert predicted["diff"]["after"] == applied["diff"]["after"]

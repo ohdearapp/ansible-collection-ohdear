@@ -146,6 +146,8 @@ monitor:
     - The monitor after the change.
     - When O(state=absent), the monitor before it was deleted, or an empty dict when there was none.
     - In check mode, the monitor as it would be. A monitor that would be created has no RV(monitor.id) yet.
+      Its RV(monitor.checks) only lists the checks of O(checks), because Oh Dear picks the others when it
+      creates the monitor.
   returned: always
   type: dict
   contains:
@@ -318,8 +320,13 @@ class MonitorModule:
             planned = {"id": None, "team_id": self.team_id, "type": "http", "url": url, "checks": []}
             after = {"url": url, "team_id": self.team_id}
             if self.wanted_checks is not None:
-                after["checks"] = dict(self.wanted_checks)
-                planned["checks"] = [{"type": check, "enabled": True} for check in wanted]
+                https = url.startswith("https://")
+                planned["checks"] = [
+                    {"type": check, "enabled": self.wanted_checks[check]}
+                    for check in MANAGED_CHECKS
+                    if https or check not in HTTPS_ONLY_CHECKS
+                ]
+                after = _diff_view(planned)
             return dict(changed=True, monitor=monitor_result(planned), diff=dict(before={}, after=after))
 
         monitor = self.client.create_monitor(url, self.team_id, wanted)
