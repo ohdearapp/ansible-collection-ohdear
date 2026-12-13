@@ -407,3 +407,18 @@ def test_an_id_of_a_monitor_that_is_not_http_fails_without_changing_it(run, fake
     assert deleted["failed"] is True
     assert "is a ping monitor" in deleted["msg"]
     assert writes() == []
+
+
+def test_a_failure_after_a_write_still_reports_the_change(run, fake, monkeypatch):
+    existing = fake.add_monitor("https://example.com", TEAM_ID, checks=["uptime"])
+
+    def refuse(client, check_id, enabled):
+        raise _api.OhDearError("Refused.", status=422)
+
+    monkeypatch.setattr(_api.OhDearClient, "set_check_enabled", refuse)
+
+    result = run(monitor, id=existing["id"], url="https://example.org", checks={"dns": True})
+
+    assert result["failed"] is True
+    assert result["changed"] is True
+    assert fake.monitor(existing["id"])["url"] == "https://example.org"

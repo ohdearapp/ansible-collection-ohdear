@@ -221,6 +221,8 @@ class MonitorModule:
         self.client = client_from_module(module)
         self.team_id = self.params["team_id"]
         self.wanted_checks = self.params["checks"]
+        # Set after each write, so a task that fails halfway still reports what it changed.
+        self.changed = False
 
     def validate(self):
         url = self.params["url"]
@@ -291,6 +293,7 @@ class MonitorModule:
 
         if not self.module.check_mode:
             self.client.delete_monitor(monitor["id"])
+            self.changed = True
         return dict(changed=True, monitor=monitor_result(monitor), diff=dict(before=_diff_view(monitor), after={}))
 
     def present(self, monitor):
@@ -320,6 +323,7 @@ class MonitorModule:
             return dict(changed=True, monitor=monitor_result(planned), diff=dict(before={}, after=after))
 
         monitor = self.client.create_monitor(url, self.team_id, wanted)
+        self.changed = True
         return dict(changed=True, monitor=monitor_result(monitor), diff=dict(before={}, after=_diff_view(monitor)))
 
     def update(self, monitor):
@@ -336,12 +340,14 @@ class MonitorModule:
 
         if monitor.get("url") != url:
             self.client.update_monitor_url(monitor["id"], url)
+            self.changed = True
         current = self.client.get_monitor(monitor["id"])
 
         # The url change may have added or removed checks. So the switches are worked
         # out again from what the API answered, not from the prediction above.
         for check in self._toggles(current):
             self.client.set_check_enabled(check["id"], not check["enabled"])
+            self.changed = True
         current = self.client.get_monitor(monitor["id"])
 
         return dict(
@@ -358,9 +364,8 @@ class MonitorModule:
         for check_type in MANAGED_CHECKS:
             want = self.wanted_checks[check_type]
             if want and check_type not in present:
-                self.module.fail_json(
-                    msg="Monitor %s has no %s check, so the module cannot enable it." % (monitor.get("id"), check_type)
-                )
+                message = "Monitor %s has no %s check, so the module cannot enable it."
+                self.module.fail_json(msg=message % (monitor.get("id"), check_type), changed=self.changed)
         for check in monitor.get("checks") or []:
             if check.get("type") not in MANAGED_CHECKS:
                 continue
@@ -420,10 +425,11 @@ def main():
         supports_check_mode=True,
     )
 
+    task = MonitorModule(module)
     try:
-        result = MonitorModule(module).run()
+        result = task.run()
     except OhDearError as error:
-        module.fail_json(msg=str(error), status=error.status)
+        module.fail_json(msg=str(error), status=error.status, changed=task.changed)
     module.exit_json(**result)
 
 
