@@ -142,13 +142,13 @@ class OhDearClient:
                 raw = error.read() if error.fp is not None else b""
                 if attempt < MAX_RETRIES and self._should_retry(method, error.code):
                     attempt += 1
-                    self._sleep(self._wait_seconds(attempt, error.headers))
+                    self._sleep(self._wait_seconds(attempt, error.headers.get("Retry-After")))
                     continue
                 raise self._error(method, path, error.code, raw, error.headers) from None
             except (URLError, UrlsConnectionError, SSLValidationError, socket.timeout, OSError) as error:
                 if attempt < MAX_RETRIES and method == "GET":
                     attempt += 1
-                    self._sleep(self._wait_seconds(attempt, None))
+                    self._sleep(self._wait_seconds(attempt))
                     continue
                 message = "Could not reach the Oh Dear API at %s for %s %s: %s"
                 raise OhDearError(message % (self.base_url, method, path, _reason(error))) from error
@@ -164,10 +164,10 @@ class OhDearClient:
         return method == "GET" and status in (502, 503, 504)
 
     @staticmethod
-    def _wait_seconds(attempt, headers):
-        retry_after = headers.get("Retry-After") if headers is not None else None
-        if retry_after is not None and retry_after.strip().isdigit():
-            return min(int(retry_after.strip()), RETRY_MAX_WAIT_SECONDS)
+    def _wait_seconds(attempt, retry_after=None):
+        # isdecimal, not isdigit: "²" is a digit that int() refuses.
+        if retry_after is not None and retry_after.strip().isdecimal():
+            return min(int(retry_after), RETRY_MAX_WAIT_SECONDS)
         return min(RETRY_WAIT_SECONDS * 2 ** (attempt - 1), RETRY_MAX_WAIT_SECONDS)
 
     def _decode(self, method, path, status, raw):

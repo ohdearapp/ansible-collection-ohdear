@@ -193,3 +193,14 @@ def test_a_netrc_entry_does_not_replace_the_token(fake, tmp_path, monkeypatch):
     _api.OhDearClient(fake.url, TOKEN).me()
 
     assert fake.last_request_headers["Authorization"] == "Bearer " + TOKEN
+
+
+@pytest.mark.parametrize(
+    "retry_after, expected", [(" 3 ", 3), ("99", 20), ("\u00b2", 5), ("Wed, 21 Oct 2026 07:28:00 GMT", 5)]
+)
+def test_retry_after_is_followed_when_it_is_a_plain_number(client, fake, waits, retry_after, expected):
+    fake.fail_next(429, body={"message": "Too Many Attempts."}, headers={"Retry-After": retry_after})
+
+    client.me()
+
+    assert waits == [expected]
