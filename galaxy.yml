@@ -29,6 +29,9 @@ build_ignore:
   - .nox
   - .ansible-lint
   - .yamllint
+  - .yamllint-docs
+  - ruff.toml
+  - REUSE.toml
   - "*.tar.gz"
   - antsibull-nox.toml
   - noxfile.py

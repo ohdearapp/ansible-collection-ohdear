@@ -214,7 +214,7 @@ from ansible_collections.ohdearapp.ohdear.plugins.module_utils._api import (
 )
 
 
-class MonitorModule(object):
+class MonitorModule:
     def __init__(self, module):
         self.module = module
         self.params = module.params
@@ -239,22 +239,27 @@ class MonitorModule(object):
         if monitor_id is not None:
             monitor = get_monitor_by_id(self.client, monitor_id, self.team_id)
             if monitor is not None and self.team_id is not None and monitor.get("team_id") != self.team_id:
-                self.module.fail_json(msg=(
-                    "Monitor %d is in team %s, not in team %d. Oh Dear cannot move a monitor to another team. "
-                    "Leave team_id out, or create a new monitor in team %d." % (
-                        monitor_id, monitor.get("team_id"), self.team_id, self.team_id)
-                ))
+                self.module.fail_json(
+                    msg=(
+                        "Monitor %d is in team %s, not in team %d. Oh Dear cannot move a monitor to another team. "
+                        "Leave team_id out, or create a new monitor in team %d."
+                        % (monitor_id, monitor.get("team_id"), self.team_id, self.team_id)
+                    )
+                )
             return monitor
 
         if self.team_id is None:
-            self.module.fail_json(msg=(
-                "Missing team_id. Set team_id on the task, in module_defaults, or in the OHDEAR_TEAM_ID "
-                "environment variable. Or set id to manage a monitor by its ID."
-            ))
+            self.module.fail_json(
+                msg=(
+                    "Missing team_id. Set team_id on the task, in module_defaults, or in the OHDEAR_TEAM_ID "
+                    "environment variable. Or set id to manage a monitor by its ID."
+                )
+            )
 
         url = self.params["url"]
         matches = [
-            monitor for monitor in self.client.list_monitors(self.team_id)
+            monitor
+            for monitor in self.client.list_monitors(self.team_id)
             if monitor.get("type") == "http"
             and monitor.get("url") == url
             and monitor.get("team_id") == self.team_id
@@ -262,10 +267,12 @@ class MonitorModule(object):
         ]
         if len(matches) > 1:
             ids = ", ".join(str(m.get("id")) for m in sorted(matches, key=lambda m: m.get("id")))
-            self.module.fail_json(msg=(
-                "Team %d has %d monitors for %s, with IDs %s. Set id to pick one." % (
-                    self.team_id, len(matches), url, ids)
-            ))
+            self.module.fail_json(
+                msg=(
+                    "Team %d has %d monitors for %s, with IDs %s. Set id to pick one."
+                    % (self.team_id, len(matches), url, ids)
+                )
+            )
         return matches[0] if matches else None
 
     def run(self):
@@ -286,10 +293,12 @@ class MonitorModule(object):
     def present(self, monitor):
         if monitor is None:
             if self.params["id"] is not None:
-                self.module.fail_json(msg=(
-                    "Monitor %d does not exist in Oh Dear, or it is being deleted. The module cannot create a "
-                    "monitor with a given ID. Remove id to create a new monitor." % self.params["id"]
-                ))
+                self.module.fail_json(
+                    msg=(
+                        "Monitor %d does not exist in Oh Dear, or it is being deleted. The module cannot create a "
+                        "monitor with a given ID. Remove id to create a new monitor." % self.params["id"]
+                    )
+                )
             return self.create()
         return self.update(monitor)
 
@@ -332,7 +341,9 @@ class MonitorModule(object):
             self.client.set_check_enabled(check["id"], not check["enabled"])
         current = self.client.get_monitor(monitor["id"])
 
-        return dict(changed=True, monitor=monitor_result(current), diff=dict(before=diff["before"], after=_diff_view(current)))
+        return dict(
+            changed=True, monitor=monitor_result(current), diff=dict(before=diff["before"], after=_diff_view(current))
+        )
 
     def _toggles(self, monitor):
         """Returns the checks of a monitor that must be switched to match O(checks)."""
@@ -344,8 +355,9 @@ class MonitorModule(object):
         for check_type in MANAGED_CHECKS:
             want = self.wanted_checks[check_type]
             if want and check_type not in present:
-                self.module.fail_json(msg="Monitor %s has no %s check, so the module cannot enable it." % (
-                    monitor.get("id"), check_type))
+                self.module.fail_json(
+                    msg="Monitor %s has no %s check, so the module cannot enable it." % (monitor.get("id"), check_type)
+                )
         for check in monitor.get("checks") or []:
             if check.get("type") not in MANAGED_CHECKS:
                 continue

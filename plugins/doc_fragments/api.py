@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 
-class ModuleDocFragment(object):
+class ModuleDocFragment:
     # The options every module takes to reach the Oh Dear API. ohdear_argument_spec()
     # in plugins/module_utils/_api.py defines the same options. Keep the two in step.
     DOCUMENTATION = r"""

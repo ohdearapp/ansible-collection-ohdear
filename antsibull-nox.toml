@@ -1,0 +1,62 @@
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# `nox` runs every check below. `nox -l` lists them. CI runs the same sessions.
+
+version = 1
+
+[vcs]
+vcs = "git"
+development_branch = "main"
+
+[sessions]
+
+[sessions.lint]
+code_files = ["plugins", "tests"]
+run_isort = false
+run_black = false
+run_flake8 = false
+# ansible-test sanity runs pylint already.
+run_pylint = false
+run_mypy = false
+run_ruff_check = true
+ruff_check_config = "ruff.toml"
+run_ruff_format = true
+ruff_format_config = "ruff.toml"
+run_yamllint = true
+yamllint_config = ".yamllint"
+yamllint_config_plugins = ".yamllint-docs"
+yamllint_config_plugins_examples = ".yamllint-docs"
+
+[sessions.docs_check]
+validate_collection_refs = "all"
+
+[sessions.license_check]
+
+[sessions.extra_checks]
+run_no_unwanted_files = true
+no_unwanted_files_module_extensions = [".py"]
+no_unwanted_files_yaml_extensions = [".yml"]
+run_action_groups = true
+run_no_trailing_whitespace = true
+
+[[sessions.extra_checks.action_groups_config]]
+name = "all"
+pattern = ".*"
+doc_fragment = "ohdearapp.ohdear.attributes"
+
+[sessions.build_import_check]
+run_galaxy_importer = true
+
+[sessions.ansible_lint]
+
+[sessions.ansible_test_sanity]
+include_devel = true
+
+[sessions.ansible_test_units]
+include_devel = true
+
+[sessions.ansible_test_integration_w_default_container]
+include_devel = true
+controller_python_versions_only = true

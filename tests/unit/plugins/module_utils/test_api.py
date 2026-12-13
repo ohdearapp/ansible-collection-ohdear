@@ -30,20 +30,23 @@ def test_the_user_agent_version_matches_galaxy_yml():
     with open(os.path.join(COLLECTION_ROOT, "galaxy.yml")) as handle:
         version = re.search(r"^version:\s*(\S+)\s*$", handle.read(), re.MULTILINE).group(1)
 
-    assert COLLECTION_VERSION == version
+    assert version == COLLECTION_VERSION
     assert ("ansible-collection-ohdear/%s " % version) in _api.USER_AGENT
 
 
-@pytest.mark.parametrize("url, valid", [
-    ("https://example.com", True),
-    ("http://example.com/path?q=1", True),
-    ("https://example.com/", True),
-    ("example.com", False),
-    ("ftp://example.com", False),
-    ("https://", False),
-    ("https://example.com\n", False),
-    ("https://exa mple.com", False),
-])
+@pytest.mark.parametrize(
+    "url, valid",
+    [
+        ("https://example.com", True),
+        ("http://example.com/path?q=1", True),
+        ("https://example.com/", True),
+        ("example.com", False),
+        ("ftp://example.com", False),
+        ("https://", False),
+        ("https://example.com\n", False),
+        ("https://exa mple.com", False),
+    ],
+)
 def test_the_url_pattern_matches_the_terraform_provider(url, valid):
     assert bool(_api.URL_PATTERN.fullmatch(url)) is valid
 
@@ -144,11 +147,14 @@ def test_list_monitors_follows_every_page(client, fake, monkeypatch):
     assert len([r for r in fake.api_requests() if r.startswith("GET /api/monitors?")]) == 3
 
 
-@pytest.mark.parametrize("me, team_id, monitor_id, expected", [
-    ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 1, 5, True),
-    ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 2, 5, False),
-    ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [5]}}, 1, 5, True),
-    ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [6]}}, 1, 5, False),
-])
+@pytest.mark.parametrize(
+    "me, team_id, monitor_id, expected",
+    [
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 1, 5, True),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 2, 5, False),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [5]}}, 1, 5, True),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [6]}}, 1, 5, False),
+    ],
+)
 def test_can_access_monitor(me, team_id, monitor_id, expected):
     assert _api.can_access_monitor(me, team_id, monitor_id) is expected

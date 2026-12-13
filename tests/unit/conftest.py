@@ -44,9 +44,8 @@ def run(fake, capsys):
             args.setdefault("api_url", fake.url)
         args["_ansible_check_mode"] = check_mode
         args["_ansible_diff"] = diff
-        with patch_module_args(args):
-            with pytest.raises(SystemExit):
-                module.main()
+        with patch_module_args(args), pytest.raises(SystemExit):
+            module.main()
         result = json.loads(capsys.readouterr().out)
         return result
 

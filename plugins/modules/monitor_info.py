@@ -139,7 +139,8 @@ def find_monitors(client, monitor_id, url, team_id):
 
     return sorted(
         (
-            monitor for monitor in monitors
+            monitor
+            for monitor in monitors
             if not is_marked_for_deletion(monitor)
             and (url is None or monitor.get("url") == url)
             and (team_id is None or monitor.get("team_id") == team_id)

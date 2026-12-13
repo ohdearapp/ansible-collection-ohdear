@@ -60,10 +60,12 @@ def test_toggles_only_the_checks_that_differ_and_never_the_unmanaged_ones(run, f
     result = run(monitor, url="https://example.com", team_id=TEAM_ID, checks={"uptime": False, "dns": True})
 
     assert result["changed"] is True
-    assert sorted(writes()) == sorted([
-        "POST /api/checks/%d/disable" % ids["uptime"],
-        "POST /api/checks/%d/enable" % ids["dns"],
-    ])
+    assert sorted(writes()) == sorted(
+        [
+            "POST /api/checks/%d/disable" % ids["uptime"],
+            "POST /api/checks/%d/enable" % ids["dns"],
+        ]
+    )
     checks = enabled(fake, existing["id"])
     assert checks["lighthouse"] is True
     assert checks["cron"] is True
@@ -86,8 +88,12 @@ def test_check_mode_reports_toggles_and_a_url_change_without_making_them(run, fa
     existing = fake.add_monitor("https://example.com", TEAM_ID, checks=["uptime"])
 
     result = run(
-        monitor, check_mode=True, diff=True,
-        id=existing["id"], url="http://example.org", checks={"uptime": False, "dns": True},
+        monitor,
+        check_mode=True,
+        diff=True,
+        id=existing["id"],
+        url="http://example.org",
+        checks={"uptime": False, "dns": True},
     )
 
     assert result["changed"] is True
@@ -338,8 +344,14 @@ def test_the_connection_options_fall_back_to_the_environment(run, fake, monkeypa
 
 
 def test_a_rejected_token_gives_a_readable_error_without_the_token(run, fake):
-    result = run(monitor, connection=False, api_token="wrong-" + TOKEN, api_url=fake.url,
-                 url="https://example.com", team_id=TEAM_ID)
+    result = run(
+        monitor,
+        connection=False,
+        api_token="wrong-" + TOKEN,
+        api_url=fake.url,
+        url="https://example.com",
+        team_id=TEAM_ID,
+    )
 
     assert result["failed"] is True
     assert result["status"] == 401
@@ -350,7 +362,7 @@ def test_a_rejected_token_gives_a_readable_error_without_the_token(run, fake):
 
 
 def test_validation_errors_from_the_api_are_shown_per_field(run, fake):
-    for dummy in range(10):
+    for _dummy in range(10):
         fake.add_monitor("https://example.com", TEAM_ID)
     first = fake.add_monitor("https://example.org", TEAM_ID)
 

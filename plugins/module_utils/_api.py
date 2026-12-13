@@ -68,7 +68,7 @@ class OhDearError(Exception):
     """
 
     def __init__(self, message, status=None, api_message=None):
-        super(OhDearError, self).__init__(message)
+        super().__init__(message)
         self.status = status
         self.api_message = api_message
 
@@ -83,7 +83,7 @@ class OhDearError(Exception):
         return self.status == 404 and self.api_message is not None
 
 
-class OhDearClient(object):
+class OhDearClient:
     """Sends requests to the Oh Dear API and turns error answers into OhDearError."""
 
     def __init__(self, api_url, api_token, sleep=time.sleep):
@@ -127,15 +127,14 @@ class OhDearClient(object):
                     attempt += 1
                     self._sleep(self._wait_seconds(attempt, error.headers))
                     continue
-                raise self._error(method, path, error.code, raw)
+                raise self._error(method, path, error.code, raw) from None
             except (URLError, UrlsConnectionError, SSLValidationError, socket.timeout, OSError) as error:
                 if attempt < MAX_RETRIES and method == "GET":
                     attempt += 1
                     self._sleep(self._wait_seconds(attempt, None))
                     continue
-                raise OhDearError("Could not reach the Oh Dear API at %s for %s %s: %s" % (
-                    self.base_url, method, path, _reason(error),
-                ))
+                message = "Could not reach the Oh Dear API at %s for %s %s: %s"
+                raise OhDearError(message % (self.base_url, method, path, _reason(error))) from error
 
     @staticmethod
     def _should_retry(method, status):
@@ -157,9 +156,8 @@ class OhDearClient(object):
         try:
             return json.loads(text)
         except ValueError:
-            raise OhDearError("Oh Dear answered %s %s with HTTP %d, but the body is not JSON: %s" % (
-                method, path, status, _snippet(text),
-            ), status=status)
+            message = "Oh Dear answered %s %s with HTTP %d, but the body is not JSON: %s"
+            raise OhDearError(message % (method, path, status, _snippet(text)), status=status) from None
 
     def _error(self, method, path, status, raw):
         text = to_text(raw or b"", errors="surrogate_or_replace")
@@ -171,7 +169,9 @@ class OhDearClient(object):
 
         if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
             if text.strip():
-                return OhDearError("%s, and the body is not the API's JSON: %s" % (prefix, _snippet(text)), status=status)
+                return OhDearError(
+                    "%s, and the body is not the API's JSON: %s" % (prefix, _snippet(text)), status=status
+                )
             return OhDearError("%s, with an empty body." % prefix, status=status)
 
         api_message = payload["message"]
@@ -227,10 +227,14 @@ class OhDearClient(object):
         the current list first and sends it along unchanged.
         """
         current = self.get_monitor(monitor_id)
-        return self.request("PUT", "/api/monitors/%d" % monitor_id, body={
-            "url": url,
-            "send_report_to_emails": list(current.get("send_report_to_emails") or []),
-        })
+        return self.request(
+            "PUT",
+            "/api/monitors/%d" % monitor_id,
+            body={
+                "url": url,
+                "send_report_to_emails": list(current.get("send_report_to_emails") or []),
+            },
+        )
 
     def delete_monitor(self, monitor_id):
         """Deletes a monitor. The API only marks it, and removes it later in a job."""
@@ -290,14 +294,16 @@ def get_monitor_by_id(client, monitor_id, team_id):
             raise OhDearError(
                 "Oh Dear answered 404 for monitor %d. The monitor does not exist, or api_token cannot "
                 "access it. Set team_id, so the module can check which of the two it is." % monitor_id,
-                status=404, api_message=error.api_message,
-            )
+                status=404,
+                api_message=error.api_message,
+            ) from None
         if not can_access_monitor(client.me(), team_id, monitor_id):
             raise OhDearError(
                 "Oh Dear answered 404 for monitor %d, and api_token cannot access monitors in team %d. "
                 "Check that api_token belongs to that team." % (monitor_id, team_id),
-                status=404, api_message=error.api_message,
-            )
+                status=404,
+                api_message=error.api_message,
+            ) from None
         return None
     if is_marked_for_deletion(monitor):
         return None

@@ -45,14 +45,31 @@ from urllib.parse import parse_qs, urlparse
 
 # The check types the real API attaches to an HTTP monitor, in the order it returns them.
 HTTP_CHECK_TYPES = [
-    "uptime", "performance", "certificate_health", "broken_links", "mixed_content",
-    "lighthouse", "cron", "application_health", "sitemap", "dns", "domain", "dns_blocklist",
+    "uptime",
+    "performance",
+    "certificate_health",
+    "broken_links",
+    "mixed_content",
+    "lighthouse",
+    "cron",
+    "application_health",
+    "sitemap",
+    "dns",
+    "domain",
+    "dns_blocklist",
 ]
 
 # The checks the real API enables when a request has no "checks" field.
 DEFAULT_ENABLED_CHECKS = [
-    "uptime", "performance", "certificate_health", "broken_links", "mixed_content",
-    "lighthouse", "dns", "domain", "dns_blocklist",
+    "uptime",
+    "performance",
+    "certificate_health",
+    "broken_links",
+    "mixed_content",
+    "lighthouse",
+    "dns",
+    "domain",
+    "dns_blocklist",
 ]
 
 HTTPS_ONLY_CHECKS = ["certificate_health", "mixed_content"]
@@ -67,7 +84,7 @@ MAX_MONITORS_PER_URL = 10
 NOT_FOUND = {"message": "Not Found"}
 
 
-class FakeOhDear(object):
+class FakeOhDear:
     """Holds the fake's state and serves it over HTTP on 127.0.0.1."""
 
     def __init__(self, token="fake-token", team_ids=(1,), full_access=True, port=0):
@@ -130,13 +147,15 @@ class FakeOhDear(object):
     def fail_next(self, status, count=1, body=None, content_type="application/json", headers=None):
         """Makes the next `count` API requests answer `status` with `body`."""
         with self.lock:
-            for dummy in range(count):
-                self.queued_failures.append({
-                    "status": status,
-                    "body": body,
-                    "content_type": content_type,
-                    "headers": headers or {},
-                })
+            for _dummy in range(count):
+                self.queued_failures.append(
+                    {
+                        "status": status,
+                        "body": body,
+                        "content_type": content_type,
+                        "headers": headers or {},
+                    }
+                )
 
     def api_requests(self):
         """Lists the API requests so far, as "METHOD /path?query"."""
@@ -202,10 +221,9 @@ class FakeOhDear(object):
         return monitor
 
     def _same_url_count(self, url, team_id, except_id=None):
-        return len([
-            m for m in self.monitors.values()
-            if m["team_id"] == team_id and m["url"] == url and m["id"] != except_id
-        ])
+        return len(
+            [m for m in self.monitors.values() if m["team_id"] == team_id and m["url"] == url and m["id"] != except_id]
+        )
 
 
 def _label(url):
@@ -344,7 +362,8 @@ def _make_handler(fake):
 
             monitors = sorted(
                 (
-                    m for m in fake.monitors.values()
+                    m
+                    for m in fake.monitors.values()
                     if m["marked_for_deletion_at"] is None
                     and fake._can_access(m)
                     and (team_ids is None or m["team_id"] in team_ids)
@@ -353,7 +372,7 @@ def _make_handler(fake):
             )
             total = len(monitors)
             last_page = max(1, (total + size - 1) // size)
-            page = monitors[(number - 1) * size:number * size]
+            page = monitors[(number - 1) * size : number * size]
 
             base = "%s/api/monitors" % fake.url
             return 200, {
@@ -461,13 +480,19 @@ def _make_handler(fake):
                     return 200, {"requests": list(fake.requests)}
                 if method == "POST" and path == "/_fake/monitors":
                     monitor = fake.add_monitor(
-                        body["url"], body["team_id"], body.get("checks"), body.get("type", "http"),
+                        body["url"],
+                        body["team_id"],
+                        body.get("checks"),
+                        body.get("type", "http"),
                     )
                     return 201, monitor
                 if method == "POST" and path == "/_fake/fail-next":
                     fake.fail_next(
-                        body["status"], body.get("count", 1), body.get("body"),
-                        body.get("content_type", "application/json"), body.get("headers"),
+                        body["status"],
+                        body.get("count", 1),
+                        body.get("body"),
+                        body.get("content_type", "application/json"),
+                        body.get("headers"),
                     )
                     return 204, None
 
@@ -499,12 +524,14 @@ def _make_handler(fake):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            self._send_raw({
-                "status": status,
-                "body": json.dumps(payload),
-                "content_type": "application/json",
-                "headers": {},
-            })
+            self._send_raw(
+                {
+                    "status": status,
+                    "body": json.dumps(payload),
+                    "content_type": "application/json",
+                    "headers": {},
+                }
+            )
 
         def _send_raw(self, response):
             body = response["body"]
