@@ -119,7 +119,8 @@ class OhDearClient:
                     method=method,
                     http_agent=USER_AGENT,
                     timeout=TIMEOUT_SECONDS,
-                    follow_redirects="safe",
+                    # A redirect could send the token to another host, so it is an error instead.
+                    follow_redirects="none",
                 )
                 return self._decode(method, path, response.getcode(), response.read())
             except HTTPError as error:
@@ -128,7 +129,7 @@ class OhDearClient:
                     attempt += 1
                     self._sleep(self._wait_seconds(attempt, error.headers))
                     continue
-                raise self._error(method, path, error.code, raw) from None
+                raise self._error(method, path, error.code, raw, error.headers) from None
             except (URLError, UrlsConnectionError, SSLValidationError, socket.timeout, OSError) as error:
                 if attempt < MAX_RETRIES and method == "GET":
                     attempt += 1
@@ -164,9 +165,12 @@ class OhDearClient:
             message = "Oh Dear answered %s %s with HTTP %d, but the body is not JSON: %s"
             raise OhDearError(message % (method, path, status, _snippet(text)), status=status) from None
 
-    def _error(self, method, path, status, raw):
+    def _error(self, method, path, status, raw, headers):
         text = to_text(raw or b"", errors="surrogate_or_replace")
         prefix = "Oh Dear answered %s %s with HTTP %d" % (method, path, status)
+        if 300 <= status < 400:
+            location = headers.get("Location") if headers is not None else None
+            return OhDearError("%s, a redirect to %s. Set api_url to that URL." % (prefix, location), status=status)
         try:
             payload = json.loads(text)
         except ValueError:

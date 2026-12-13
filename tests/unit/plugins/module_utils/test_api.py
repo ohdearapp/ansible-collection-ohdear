@@ -167,3 +167,13 @@ def test_a_header_python_refuses_gives_an_error_without_the_header(fake):
         client.me()
 
     assert str(error.value) == "Could not send GET /api/me to the Oh Dear API at %s: ValueError" % fake.url
+
+
+def test_a_redirect_is_an_error_and_is_not_followed(client, fake):
+    fake.fail_next(302, body="", headers={"Location": "http://127.0.0.2:%d/api/me" % fake.port})
+
+    with pytest.raises(_api.OhDearError) as error:
+        client.me()
+
+    assert "a redirect to http://127.0.0.2:%d/api/me. Set api_url to that URL." % fake.port in str(error.value)
+    assert fake.api_requests() == ["GET /api/me"]
