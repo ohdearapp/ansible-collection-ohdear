@@ -298,18 +298,22 @@ def is_marked_for_deletion(monitor):
     return bool(monitor.get("marked_for_deletion_at"))
 
 
-def can_access_monitor(me, team_id, monitor_id):
-    """Tells whether the token behind GET /api/me can see a monitor in this team.
+def access_problem(me, team_id, monitor_id):
+    """Explains why the token behind GET /api/me cannot see a monitor in this team, or returns None.
 
     A token without full access only sees the monitors it was created for.
     """
-    team_ids = [team.get("id") for team in me.get("teams") or []]
-    if team_id not in team_ids:
-        return False
+    if team_id not in [team.get("id") for team in me.get("teams") or []]:
+        return "api_token cannot access monitors in team %d. Check that api_token belongs to that team." % team_id
     capabilities = me.get("capabilities") or {}
     if capabilities.get("full_access"):
-        return True
-    return monitor_id in (capabilities.get("monitor_ids") or [])
+        return None
+    if monitor_id in (capabilities.get("monitor_ids") or []):
+        return None
+    return "api_token only has access to some monitors in team %d, and monitor %d is not one of them." % (
+        team_id,
+        monitor_id,
+    )
 
 
 def get_monitor_by_id(client, monitor_id, team_id):
@@ -329,14 +333,11 @@ def get_monitor_by_id(client, monitor_id, team_id):
                 "Oh Dear answered 404 for monitor %d. The monitor does not exist, or api_token cannot "
                 "access it. Set team_id, so the module can check which of the two it is." % monitor_id,
                 status=404,
-                api_message=error.api_message,
             ) from None
-        if not can_access_monitor(client.me(), team_id, monitor_id):
+        problem = access_problem(client.me(), team_id, monitor_id)
+        if problem is not None:
             raise OhDearError(
-                "Oh Dear answered 404 for monitor %d, and api_token cannot access monitors in team %d. "
-                "Check that api_token belongs to that team." % (monitor_id, team_id),
-                status=404,
-                api_message=error.api_message,
+                "Oh Dear answered 404 for monitor %d, and %s" % (monitor_id, problem), status=404
             ) from None
         return None
     if is_marked_for_deletion(monitor):

@@ -271,7 +271,7 @@ def test_a_limited_token_only_reaches_its_own_monitors(run, fake):
     result = run(monitor, id=hidden["id"], team_id=TEAM_ID, state="absent")
 
     assert result["failed"] is True
-    assert "cannot access" in result["msg"]
+    assert "only has access to some monitors in team %d" % TEAM_ID in result["msg"]
 
 
 def test_a_404_without_a_team_cannot_be_explained_and_fails(run, fake):

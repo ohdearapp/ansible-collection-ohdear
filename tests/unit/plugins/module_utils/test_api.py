@@ -148,16 +148,21 @@ def test_list_monitors_follows_every_page(client, fake, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "me, team_id, monitor_id, expected",
+    "me, team_id, expected",
     [
-        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 1, 5, True),
-        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 2, 5, False),
-        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [5]}}, 1, 5, True),
-        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [6]}}, 1, 5, False),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 1, None),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": True}}, 2, "cannot access monitors in team 2"),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [5]}}, 1, None),
+        ({"teams": [{"id": 1}], "capabilities": {"full_access": False, "monitor_ids": [6]}}, 1, "monitor 5 is not one"),
     ],
 )
-def test_can_access_monitor(me, team_id, monitor_id, expected):
-    assert _api.can_access_monitor(me, team_id, monitor_id) is expected
+def test_access_problem(me, team_id, expected):
+    problem = _api.access_problem(me, team_id, 5)
+
+    if expected is None:
+        assert problem is None
+    else:
+        assert expected in problem
 
 
 def test_a_header_python_refuses_gives_an_error_without_the_header(fake):
