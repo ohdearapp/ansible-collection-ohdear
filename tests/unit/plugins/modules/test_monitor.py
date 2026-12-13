@@ -422,3 +422,13 @@ def test_a_failure_after_a_write_still_reports_the_change(run, fake, monkeypatch
     assert result["failed"] is True
     assert result["changed"] is True
     assert fake.monitor(existing["id"])["url"] == "https://example.org"
+
+
+def test_check_mode_predicts_that_performance_follows_uptime(run, fake):
+    fake.add_monitor("https://example.com", TEAM_ID, checks=["uptime"])
+
+    predicted = run(monitor, check_mode=True, url="https://example.com", team_id=TEAM_ID, checks={"dns": True})
+    applied = run(monitor, url="https://example.com", team_id=TEAM_ID, checks={"dns": True})
+
+    assert predicted["monitor"]["checks"] == applied["monitor"]["checks"]
+    assert applied["monitor"]["checks"]["performance"] is False

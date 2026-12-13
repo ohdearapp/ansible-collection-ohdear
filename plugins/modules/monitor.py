@@ -328,50 +328,60 @@ class MonitorModule:
 
     def update(self, monitor):
         url = self.params["url"]
-        planned = _with_url(monitor, url)
-        toggles = self._toggles(planned)
-        for check in toggles:
-            check["enabled"] = not check["enabled"]
-
-        changed = monitor.get("url") != url or bool(toggles)
+        planned = self._with_wanted_checks(_with_url(monitor, url))
         diff = dict(before=_diff_view(monitor), after=_diff_view(planned))
+        changed = diff["before"] != diff["after"]
         if not changed or self.module.check_mode:
             return dict(changed=changed, monitor=monitor_result(planned), diff=diff)
 
+        current = monitor
         if monitor.get("url") != url:
             self.client.update_monitor_url(monitor["id"], url)
             self.changed = True
-        current = self.client.get_monitor(monitor["id"])
+            # The url change may have added or removed checks. So the checks to enable or
+            # disable are computed from the monitor the API returns, not from the prediction.
+            current = self.client.get_monitor(monitor["id"])
 
-        # The url change may have added or removed checks. So the switches are worked
-        # out again from what the API answered, not from the prediction above.
-        for check in self._toggles(current):
-            self.client.set_check_enabled(check["id"], not check["enabled"])
+        toggles = self._toggles(current)
+        for check in toggles:
+            self.client.set_check_enabled(check["id"], self.wanted_checks[check["type"]])
             self.changed = True
-        current = self.client.get_monitor(monitor["id"])
+        if toggles:
+            current = self.client.get_monitor(monitor["id"])
 
-        return dict(
-            changed=True, monitor=monitor_result(current), diff=dict(before=diff["before"], after=_diff_view(current))
-        )
+        diff["after"] = _diff_view(current)
+        return dict(changed=True, monitor=monitor_result(current), diff=diff)
+
+    def _with_wanted_checks(self, monitor):
+        """Switches the checks of a copied monitor the way the checks option asks, and returns it.
+
+        The API switches the performance check together with the uptime check.
+        """
+        for check in self._toggles(monitor):
+            check["enabled"] = self.wanted_checks[check["type"]]
+            if check["type"] != "uptime":
+                continue
+            for other in monitor["checks"]:
+                if other.get("type") == "performance":
+                    other["enabled"] = check["enabled"]
+        return monitor
 
     def _toggles(self, monitor):
-        """Returns the checks of a monitor that must be switched to match O(checks)."""
+        """Returns the checks of a monitor that must be enabled or disabled to match the checks option."""
         if self.wanted_checks is None:
             return []
 
-        toggles = []
-        present = checks_by_type(monitor)
+        existing_types = checks_by_type(monitor)
         for check_type in MANAGED_CHECKS:
-            want = self.wanted_checks[check_type]
-            if want and check_type not in present:
+            if self.wanted_checks[check_type] and check_type not in existing_types:
                 message = "Monitor %s has no %s check, so the module cannot enable it."
                 self.module.fail_json(msg=message % (monitor.get("id"), check_type), changed=self.changed)
-        for check in monitor.get("checks") or []:
-            if check.get("type") not in MANAGED_CHECKS:
-                continue
-            if bool(check.get("enabled")) != self.wanted_checks[check["type"]]:
-                toggles.append(check)
-        return toggles
+
+        return [
+            check
+            for check in monitor.get("checks") or []
+            if check.get("type") in MANAGED_CHECKS and bool(check.get("enabled")) != self.wanted_checks[check["type"]]
+        ]
 
 
 def _with_url(monitor, url):
@@ -390,9 +400,9 @@ def _with_url(monitor, url):
         planned["checks"] = [c for c in planned["checks"] if c.get("type") not in HTTPS_ONLY_CHECKS]
         return planned
 
-    present = checks_by_type(planned)
+    existing_types = checks_by_type(planned)
     for check_type in HTTPS_ONLY_CHECKS:
-        if check_type not in present:
+        if check_type not in existing_types:
             planned["checks"].append({"id": None, "type": check_type, "enabled": True})
     return planned
 
