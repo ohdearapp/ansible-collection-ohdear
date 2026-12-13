@@ -3,10 +3,10 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Pushing a tag like 1.2.0 builds the collection from that tag, attests the tarball,
-# attaches it to a GitHub release and publishes it to Ansible Galaxy.
-# The publish job runs in the "galaxy" environment. Give that environment a required
-# reviewer, so nothing reaches Galaxy before a maintainer approves it.
+# Pushing a tag like 1.2.0 builds the collection from that tag, and attests the tarball.
+# Then it publishes the tarball to Ansible Galaxy and attaches it to a GitHub release.
+# Publishing runs in the "galaxy" environment. Give that environment a required reviewer,
+# so nothing is published before a maintainer approves it.
 
 name: Release
 "on":
@@ -17,6 +17,9 @@ name: Release
 permissions:
   contents: read
 
+env:
+  TARBALL: ohdearapp-ohdear-${{ github.ref_name }}.tar.gz
+
 jobs:
   build:
     name: Build
@@ -25,13 +28,18 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    outputs:
-      tarball: ${{ steps.build.outputs.tarball }}
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check that the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag the release on a commit that is on main."
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -57,24 +65,21 @@ jobs:
               sys.exit("changelogs/changelog.yaml has no release %s. Run antsibull-changelog release first." % tag)
           PY
       - name: Build the collection
-        id: build
-        run: |
-          ansible-galaxy collection build
-          echo "tarball=$(ls ohdearapp-ohdear-*.tar.gz)" >> "$GITHUB_OUTPUT"
+        run: ansible-galaxy collection build
       - name: Attest the tarball
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: ${{ steps.build.outputs.tarball }}
+          subject-path: ${{ env.TARBALL }}
       - name: Keep the tarball for the next jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: collection
-          path: ${{ steps.build.outputs.tarball }}
+          path: ${{ env.TARBALL }}
           if-no-files-found: error
 
   github-release:
     name: GitHub release
-    needs: build
+    needs: galaxy
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -87,7 +92,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          TARBALL: ${{ needs.build.outputs.tarball }}
         run: |
           gh release create "$TAG" "$TARBALL" --repo "$GITHUB_REPOSITORY" --title "$TAG" \
             --notes "See the [changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md) for what changed."
@@ -109,7 +113,6 @@ jobs:
       - name: Publish
         env:
           GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
-          TARBALL: ${{ needs.build.outputs.tarball }}
         run: |
           python -m pip install --disable-pip-version-check ansible-core==2.22.1
           ansible-galaxy collection publish "$TARBALL" --token "$GALAXY_API_KEY"
