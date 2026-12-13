@@ -1,0 +1,416 @@
+#!/usr/bin/python
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+module: monitor
+short_description: Manage an HTTP monitor in Oh Dear
+version_added: 1.0.0
+description:
+  - Creates, updates and deletes an HTTP monitor in L(Oh Dear, https://ohdear.app).
+  - The module does the same as the C(ohdear_monitor) resource of the Oh Dear Terraform provider.
+  - "The module finds the monitor in one of two ways:"
+  - With O(id), it uses that monitor. This is the only way to change the url of a monitor.
+  - Without O(id), it looks in the team O(team_id) for an HTTP monitor with this exact O(url).
+    One url can be monitored up to 10 times per team. When more than one monitor matches, the
+    module fails and lists their IDs. Set O(id) to pick one.
+author:
+  - Oh Dear (@ohdearapp)
+options:
+  id:
+    description:
+      - The ID of the monitor. It is the number in the monitor's URL in Oh Dear.
+      - Use it to manage a monitor you already have, or to change its url.
+      - The module cannot create a monitor with a given ID. When O(state=present) and the monitor with
+        this ID does not exist, the module fails.
+    type: int
+  url:
+    description:
+      - The URL Oh Dear checks. It must start with V(http://) or V(https://), have a host and contain no spaces.
+      - Required when O(state=present).
+      - When O(id) is set, a different url changes the url of that monitor. Oh Dear keeps the monitor and its history.
+    type: str
+  team_id:
+    description:
+      - The team the monitor is in.
+      - If not set, the module uses the E(OHDEAR_TEAM_ID) environment variable. It must be 1 or more.
+      - Without O(id), the module only looks for the monitor in this team, and creates it there.
+      - With O(id), the monitor must be in this team. Oh Dear cannot move a monitor to another team.
+      - The module needs it when O(id) is not set, and when the API answers 404 for O(id). The API answers 404
+        both when a monitor does not exist and when the token cannot access it. The module uses the team to
+        tell the two apart.
+    type: int
+  state:
+    description:
+      - V(present) creates the monitor, or updates it to match.
+      - V(absent) deletes the monitor. Oh Dear marks it for deletion and removes it a little later.
+        The module treats a monitor that is marked for deletion as deleted.
+    type: str
+    choices: [present, absent]
+    default: present
+  checks:
+    description:
+      - The checks the module switches on or off.
+      - Without O(checks), the module leaves every check alone, and a new monitor gets Oh Dear's default checks.
+      - With O(checks), each check in it is off unless you set it to V(true). This is the same as a
+        C(checks) block in the Terraform provider.
+      - The module never changes checks it has no option for, such as performance, lighthouse, domain and cron.
+        The performance check follows the uptime check.
+    type: dict
+    suboptions:
+      uptime:
+        description: Enable the uptime check.
+        type: bool
+        default: false
+      broken_links:
+        description: Enable the broken links check.
+        type: bool
+        default: false
+      certificate_health:
+        description:
+          - Enable the certificate health check.
+          - Needs an https url. Setting it to V(true) for an http url is an error.
+        type: bool
+        default: false
+      mixed_content:
+        description:
+          - Enable the mixed content check.
+          - Needs an https url. Setting it to V(true) for an http url is an error.
+        type: bool
+        default: false
+      dns:
+        description: Enable the DNS check.
+        type: bool
+        default: false
+extends_documentation_fragment:
+  - ohdearapp.ohdear.api
+  - ohdearapp.ohdear.attributes
+  - ohdearapp.ohdear.attributes.ACTIONABLE
+notes:
+  - Oh Dear has no way to create a monitor with a given ID. So when a monitor is deleted in Oh Dear, a task
+    that sets O(id) fails instead of creating a new monitor. Remove O(id) to create a new one.
+seealso:
+  - module: ohdearapp.ohdear.monitor_info
+  - name: Oh Dear API documentation
+    description: The API this module uses.
+    link: https://ohdear.app/docs/api/introduction
+"""
+
+EXAMPLES = r"""
+- name: Monitor a site with Oh Dear's default checks
+  ohdearapp.ohdear.monitor:
+    url: https://example.com
+    team_id: 1234
+
+- name: Only run the uptime and DNS checks, and switch the others off
+  ohdearapp.ohdear.monitor:
+    url: https://example.com
+    team_id: 1234
+    checks:
+      uptime: true
+      dns: true
+
+- name: Set the token and team once for a whole play
+  hosts: localhost
+  gather_facts: false
+  module_defaults:
+    group/ohdearapp.ohdear.all:
+      api_token: "{{ ohdear_token }}"
+      team_id: 1234
+  tasks:
+    - name: Monitor two sites
+      ohdearapp.ohdear.monitor:
+        url: "{{ item }}"
+      loop:
+        - https://example.com
+        - https://example.org
+
+- name: Change the url of monitor 5678 and keep its history
+  ohdearapp.ohdear.monitor:
+    id: 5678
+    url: https://www.example.com
+
+- name: Delete the monitor for a url
+  ohdearapp.ohdear.monitor:
+    url: https://example.com
+    team_id: 1234
+    state: absent
+"""
+
+RETURN = r"""
+monitor:
+  description:
+    - The monitor after the change.
+    - When O(state=absent), the monitor before it was deleted, or an empty dict when there was none.
+    - In check mode, the monitor as it would be. A monitor that would be created has no RV(monitor.id) yet.
+  returned: always
+  type: dict
+  contains:
+    id:
+      description: The ID of the monitor.
+      type: int
+      sample: 5678
+    team_id:
+      description: The team the monitor is in.
+      type: int
+      sample: 1234
+    type:
+      description: The type of the monitor.
+      type: str
+      sample: http
+    url:
+      description: The URL Oh Dear checks.
+      type: str
+      sample: https://example.com
+    label:
+      description: The name Oh Dear shows for the monitor.
+      type: str
+      sample: example.com
+    group_name:
+      description: The group of the monitor in Oh Dear.
+      type: str
+    tags:
+      description: The tags of the monitor.
+      type: list
+      elements: str
+    checks:
+      description:
+        - Each check type of the monitor, and whether it is enabled.
+        - It lists every check type, also the ones the module does not manage.
+      type: dict
+      sample: {"uptime": true, "performance": true, "broken_links": false, "dns": true}
+    summarized_check_result:
+      description: The overall result of the monitor's checks.
+      type: str
+      sample: succeeded
+    latest_run_date:
+      description: When a check of the monitor last ran.
+      type: str
+    created_at:
+      description: When the monitor was created.
+      type: str
+    updated_at:
+      description: When the monitor was last changed.
+      type: str
+"""
+
+from ansible.module_utils.basic import AnsibleModule
+
+from ansible_collections.ohdearapp.ohdear.plugins.module_utils._api import (
+    HTTPS_ONLY_CHECKS,
+    MANAGED_CHECKS,
+    URL_MESSAGE,
+    URL_PATTERN,
+    OhDearError,
+    checks_by_type,
+    client_from_module,
+    get_monitor_by_id,
+    is_marked_for_deletion,
+    monitor_result,
+    ohdear_argument_spec,
+)
+
+
+class MonitorModule(object):
+    def __init__(self, module):
+        self.module = module
+        self.params = module.params
+        self.client = client_from_module(module)
+        self.team_id = self.params["team_id"]
+        self.wanted_checks = self.params["checks"]
+
+    def validate(self):
+        url = self.params["url"]
+        if url is not None and not URL_PATTERN.fullmatch(url):
+            self.module.fail_json(msg="url %s, got %r." % (URL_MESSAGE, url))
+
+        if url is None or url.startswith("https://") or not self.wanted_checks:
+            return
+        for check in HTTPS_ONLY_CHECKS:
+            if self.wanted_checks.get(check):
+                self.module.fail_json(msg="Oh Dear can only run the %s check on an https url, got %s." % (check, url))
+
+    def find(self):
+        """Returns the monitor this task is about, or None when there is none."""
+        monitor_id = self.params["id"]
+        if monitor_id is not None:
+            monitor = get_monitor_by_id(self.client, monitor_id, self.team_id)
+            if monitor is not None and self.team_id is not None and monitor.get("team_id") != self.team_id:
+                self.module.fail_json(msg=(
+                    "Monitor %d is in team %s, not in team %d. Oh Dear cannot move a monitor to another team. "
+                    "Leave team_id out, or create a new monitor in team %d." % (
+                        monitor_id, monitor.get("team_id"), self.team_id, self.team_id)
+                ))
+            return monitor
+
+        if self.team_id is None:
+            self.module.fail_json(msg=(
+                "Missing team_id. Set team_id on the task, in module_defaults, or in the OHDEAR_TEAM_ID "
+                "environment variable. Or set id to manage a monitor by its ID."
+            ))
+
+        url = self.params["url"]
+        matches = [
+            monitor for monitor in self.client.list_monitors(self.team_id)
+            if monitor.get("type") == "http"
+            and monitor.get("url") == url
+            and monitor.get("team_id") == self.team_id
+            and not is_marked_for_deletion(monitor)
+        ]
+        if len(matches) > 1:
+            ids = ", ".join(str(m.get("id")) for m in sorted(matches, key=lambda m: m.get("id")))
+            self.module.fail_json(msg=(
+                "Team %d has %d monitors for %s, with IDs %s. Set id to pick one." % (
+                    self.team_id, len(matches), url, ids)
+            ))
+        return matches[0] if matches else None
+
+    def run(self):
+        self.validate()
+        monitor = self.find()
+        if self.params["state"] == "absent":
+            return self.absent(monitor)
+        return self.present(monitor)
+
+    def absent(self, monitor):
+        if monitor is None:
+            return dict(changed=False, monitor={}, diff=dict(before={}, after={}))
+
+        if not self.module.check_mode:
+            self.client.delete_monitor(monitor["id"])
+        return dict(changed=True, monitor=monitor_result(monitor), diff=dict(before=_diff_view(monitor), after={}))
+
+    def present(self, monitor):
+        if monitor is None:
+            if self.params["id"] is not None:
+                self.module.fail_json(msg=(
+                    "Monitor %d does not exist in Oh Dear, or it is being deleted. The module cannot create a "
+                    "monitor with a given ID. Remove id to create a new monitor." % self.params["id"]
+                ))
+            return self.create()
+        return self.update(monitor)
+
+    def create(self):
+        url = self.params["url"]
+        wanted = None
+        if self.wanted_checks is not None:
+            wanted = [check for check in MANAGED_CHECKS if self.wanted_checks[check]]
+
+        if self.module.check_mode:
+            planned = {"id": None, "team_id": self.team_id, "type": "http", "url": url, "checks": []}
+            after = {"url": url, "team_id": self.team_id}
+            if self.wanted_checks is not None:
+                after["checks"] = dict(self.wanted_checks)
+                planned["checks"] = [{"type": check, "enabled": True} for check in wanted]
+            return dict(changed=True, monitor=monitor_result(planned), diff=dict(before={}, after=after))
+
+        monitor = self.client.create_monitor(url, self.team_id, wanted)
+        return dict(changed=True, monitor=monitor_result(monitor), diff=dict(before={}, after=_diff_view(monitor)))
+
+    def update(self, monitor):
+        url = self.params["url"]
+        planned = _with_url(monitor, url)
+        toggles = self._toggles(planned)
+        for check in toggles:
+            check["enabled"] = not check["enabled"]
+
+        changed = monitor.get("url") != url or bool(toggles)
+        diff = dict(before=_diff_view(monitor), after=_diff_view(planned))
+        if not changed or self.module.check_mode:
+            return dict(changed=changed, monitor=monitor_result(planned), diff=diff)
+
+        if monitor.get("url") != url:
+            self.client.update_monitor_url(monitor["id"], url)
+        current = self.client.get_monitor(monitor["id"])
+
+        # The url change may have added or removed checks. So the switches are worked
+        # out again from what the API answered, not from the prediction above.
+        for check in self._toggles(current):
+            self.client.set_check_enabled(check["id"], not check["enabled"])
+        current = self.client.get_monitor(monitor["id"])
+
+        return dict(changed=True, monitor=monitor_result(current), diff=dict(before=diff["before"], after=_diff_view(current)))
+
+    def _toggles(self, monitor):
+        """Returns the checks of a monitor that must be switched to match O(checks)."""
+        if self.wanted_checks is None:
+            return []
+
+        toggles = []
+        present = checks_by_type(monitor)
+        for check_type in MANAGED_CHECKS:
+            want = self.wanted_checks[check_type]
+            if want and check_type not in present:
+                self.module.fail_json(msg="Monitor %s has no %s check, so the module cannot enable it." % (
+                    monitor.get("id"), check_type))
+        for check in monitor.get("checks") or []:
+            if check.get("type") not in MANAGED_CHECKS:
+                continue
+            if bool(check.get("enabled")) != self.wanted_checks[check["type"]]:
+                toggles.append(check)
+        return toggles
+
+
+def _with_url(monitor, url):
+    """Returns a copy of the monitor as the API leaves it after a change to this url.
+
+    For an http url, the API removes the checks that need https. For an https url, it
+    adds them, enabled.
+    """
+    planned = dict(monitor)
+    planned["checks"] = [dict(check) for check in monitor.get("checks") or []]
+    if url == monitor.get("url"):
+        return planned
+
+    planned["url"] = url
+    if not url.startswith("https://"):
+        planned["checks"] = [c for c in planned["checks"] if c.get("type") not in HTTPS_ONLY_CHECKS]
+        return planned
+
+    present = checks_by_type(planned)
+    for check_type in HTTPS_ONLY_CHECKS:
+        if check_type not in present:
+            planned["checks"].append({"id": None, "type": check_type, "enabled": True})
+    return planned
+
+
+def _diff_view(monitor):
+    """Returns what --diff shows for a monitor: its url, team and the checks the module manages."""
+    checks = checks_by_type(monitor)
+    return {
+        "url": monitor.get("url"),
+        "team_id": monitor.get("team_id"),
+        "checks": dict((check, checks[check]) for check in MANAGED_CHECKS if check in checks),
+    }
+
+
+def main():
+    argument_spec = ohdear_argument_spec()
+    argument_spec.update(
+        id=dict(type="int"),
+        url=dict(type="str"),
+        state=dict(type="str", choices=["present", "absent"], default="present"),
+        checks=dict(
+            type="dict",
+            options=dict((check, dict(type="bool", default=False)) for check in MANAGED_CHECKS),
+        ),
+    )
+    module = AnsibleModule(
+        argument_spec=argument_spec,
+        required_if=[("state", "present", ["url"])],
+        required_one_of=[("id", "url")],
+        supports_check_mode=True,
+    )
+
+    try:
+        result = MonitorModule(module).run()
+    except OhDearError as error:
+        module.fail_json(msg=str(error), status=error.status)
+    module.exit_json(**result)
+
+
+if __name__ == "__main__":
+    main()
