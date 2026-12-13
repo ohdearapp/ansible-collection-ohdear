@@ -20,7 +20,7 @@ author:
 options:
   id:
     description:
-      - Only return the monitor with this ID.
+      - Only return the monitor with this ID, in any team.
       - When the API answers 404, the module needs O(team_id) to tell a monitor that does not exist from one
         the token cannot access. A monitor that does not exist gives an empty list. A monitor the token cannot
         access is an error.
@@ -31,7 +31,7 @@ options:
     type: str
   team_id:
     description:
-      - Only return monitors in this team.
+      - Only return monitors in this team. With O(id), it is only used to explain a 404 from the API.
       - If not set, the module uses the E(OHDEAR_TEAM_ID) environment variable. It must be 1 or more.
       - Without it, and without E(OHDEAR_TEAM_ID), the module returns every monitor the token can access.
     type: int
@@ -124,29 +124,22 @@ from ansible_collections.ohdearapp.ohdear.plugins.module_utils._api import (
     OhDearError,
     client_from_module,
     get_monitor_by_id,
-    is_marked_for_deletion,
     monitor_result,
     ohdear_argument_spec,
 )
 
 
 def find_monitors(client, monitor_id, url, team_id):
-    if monitor_id is not None:
-        monitor = get_monitor_by_id(client, monitor_id, team_id)
-        monitors = [] if monitor is None else [monitor]
-    else:
+    if monitor_id is None:
         monitors = client.list_monitors(team_id)
+        return sorted((m for m in monitors if url is None or m.get("url") == url), key=lambda m: m.get("id"))
 
-    return sorted(
-        (
-            monitor
-            for monitor in monitors
-            if not is_marked_for_deletion(monitor)
-            and (url is None or monitor.get("url") == url)
-            and (team_id is None or monitor.get("team_id") == team_id)
-        ),
-        key=lambda monitor: monitor.get("id"),
-    )
+    # With an ID, team_id only explains a 404. It does not hide the monitor, because it
+    # often comes from module_defaults or OHDEAR_TEAM_ID rather than from this task.
+    monitor = get_monitor_by_id(client, monitor_id, team_id)
+    if monitor is None or (url is not None and monitor.get("url") != url):
+        return []
+    return [monitor]
 
 
 def main():

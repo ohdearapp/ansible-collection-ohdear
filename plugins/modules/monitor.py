@@ -248,9 +248,10 @@ class MonitorModule:
             if monitor is not None and self.team_id is not None and monitor.get("team_id") != self.team_id:
                 self.module.fail_json(
                     msg=(
-                        "Monitor %d is in team %s, not in team %d. Oh Dear cannot move a monitor to another team. "
-                        "Leave team_id out, or create a new monitor in team %d."
-                        % (monitor_id, monitor.get("team_id"), self.team_id, self.team_id)
+                        "Monitor %d is in team %s, but team_id is %d. team_id can come from the task, from "
+                        "module_defaults or from OHDEAR_TEAM_ID. Set team_id to %s on this task. Oh Dear cannot "
+                        "move a monitor to another team."
+                        % (monitor_id, monitor.get("team_id"), self.team_id, monitor.get("team_id"))
                     )
                 )
             return monitor

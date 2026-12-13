@@ -87,3 +87,11 @@ def test_check_mode_reads_as_normal(run, fake):
     existing = fake.add_monitor("https://example.com", TEAM_ID)
 
     assert ids(run(monitor_info, check_mode=True, team_id=TEAM_ID)) == [existing["id"]]
+
+
+def test_an_id_is_found_even_when_the_default_team_is_another_one(run, fake, monkeypatch):
+    fake.team_ids.append(OTHER_TEAM_ID)
+    other = fake.add_monitor("https://example.com", OTHER_TEAM_ID)
+    monkeypatch.setenv("OHDEAR_TEAM_ID", str(TEAM_ID))
+
+    assert ids(run(monitor_info, id=other["id"])) == [other["id"]]
