@@ -1,4 +1,0 @@
----
-release_summary: >-
-  The first release of the Oh Dear collection. It manages HTTP monitors with the same options and behaviour
-  as version 4.0.0 of the Oh Dear Terraform provider.

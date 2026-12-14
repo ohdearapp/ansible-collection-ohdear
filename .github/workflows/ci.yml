@@ -52,7 +52,8 @@ jobs:
           if ! grep -q '^plugins/' <<< "$changed"; then
             exit 0
           fi
-          if grep -q '^changelogs/fragments/' <<< "$changed"; then
+          # A release pull request moves its fragments into changelog.yaml.
+          if grep -qE '^changelogs/(fragments/|changelog\.yaml$)' <<< "$changed"; then
             exit 0
           fi
           echo "::error::This pull request changes plugins/, so it needs a changelog fragment in changelogs/fragments/."
