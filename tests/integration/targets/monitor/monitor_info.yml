@@ -1,0 +1,61 @@
+---
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Read monitors
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - fake_api.yml
+  module_defaults:
+    group/ohdearapp.ohdear.all:
+      api_url: "{{ fake_api }}"
+  tasks:
+    - name: Add monitors in two teams
+      ansible.builtin.uri:
+        url: "{{ fake }}/monitors"
+        method: POST
+        body_format: json
+        body: "{{ item }}"
+        status_code: 201
+      loop:
+        - {url: "https://info.example.com", team_id: 1}
+        - {url: "https://info.example.org", team_id: 2}
+      register: seeded
+
+    - name: Read team 1
+      ohdearapp.ohdear.monitor_info:
+        team_id: 1
+      register: team_one
+
+    - name: Read by url
+      ohdearapp.ohdear.monitor_info:
+        url: https://info.example.org
+      register: by_url
+
+    - name: Read by id
+      ohdearapp.ohdear.monitor_info:
+        id: "{{ seeded.results[0].json.id }}"
+      register: by_id
+
+    - name: Read an id that does not exist
+      ohdearapp.ohdear.monitor_info:
+        id: 999
+        team_id: 1
+      register: missing
+
+    - name: Read the requests the fake did not know
+      ansible.builtin.uri:
+        url: "{{ fake }}/unexpected"
+      register: unexpected
+
+    - name: Assert what the module read
+      ansible.builtin.assert:
+        that:
+          - team_one is not changed
+          - team_one.monitors | map(attribute='url') | list == ['https://info.example.com']
+          - by_url.monitors | map(attribute='team_id') | list == [2]
+          - by_id.monitors[0].url == 'https://info.example.com'
+          - missing.monitors == []
+          - unexpected.json.unexpected == []

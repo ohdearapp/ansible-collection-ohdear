@@ -1,0 +1,18 @@
+---
+ancestor: null
+releases:
+  1.0.0:
+    changes:
+      release_summary: The first release of the Oh Dear collection. It manages HTTP
+        monitors with the same options and behaviour as version 4.0.0 of the Oh Dear
+        Terraform provider.
+    fragments:
+      - 1.0.0.yml
+    modules:
+      - description: Manage an HTTP monitor in Oh Dear.
+        name: monitor
+        namespace: ''
+      - description: Read monitors from Oh Dear.
+        name: monitor_info
+        namespace: ''
+    release_date: '2026-12-14'

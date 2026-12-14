@@ -1,0 +1,64 @@
+---
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI
+"on":
+  push:
+    branches:
+      - main
+  pull_request:
+  # Runs every Monday, so a new ansible-core devel change shows up even without a commit here.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.head_ref && github.event.number) || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, docs, licences and Galaxy import
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the collection
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the default nox sessions
+        uses: ansible-community/antsibull-nox@df367a3e6695b8c85222124f954bd37c27a8b396  # 1.11.1
+
+  changelog:
+    name: Changelog fragment
+    # ansible-test's changelog sanity test already lints the fragments on every run.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the collection
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a fragment when a pull request changes plugins
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          if ! grep -q '^plugins/' <<< "$changed"; then
+            exit 0
+          fi
+          # A release pull request moves its fragments into changelog.yaml.
+          if grep -qE '^changelogs/(fragments/|changelog\.yaml$)' <<< "$changed"; then
+            exit 0
+          fi
+          echo "::error::This pull request changes plugins/, so it needs a changelog fragment in changelogs/fragments/."
+          exit 1
+
+  ansible-test:
+    name: ansible-test
+    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@df367a3e6695b8c85222124f954bd37c27a8b396  # 1.11.1

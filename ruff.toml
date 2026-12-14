@@ -1,0 +1,19 @@
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+line-length = 120
+# ansible-core 2.19 still runs modules on Python 3.8.
+target-version = "py38"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+# The code uses % formatting throughout. Converting it to f-strings would only churn it.
+ignore = ["UP031"]
+
+[lint.isort]
+known-first-party = ["ansible_collections.ohdearapp.ohdear"]
+
+[lint.per-file-ignores]
+# A module keeps its imports below DOCUMENTATION, EXAMPLES and RETURN, as Ansible expects.
+"**/plugins/modules/*.py" = ["E402"]

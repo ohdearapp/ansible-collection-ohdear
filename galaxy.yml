@@ -1,0 +1,41 @@
+---
+# Copyright (c) Oh Dear
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+namespace: ohdearapp
+name: ohdear
+version: 1.0.0
+readme: README.md
+authors:
+  - Oh Dear (https://ohdear.app)
+description: Manage your Oh Dear monitors with Ansible.
+license:
+  - GPL-3.0-or-later
+  - BSD-2-Clause
+tags:
+  - monitoring
+  - ohdear
+  - uptime
+  - api
+dependencies: {}
+repository: https://github.com/ohdearapp/ansible-collection-ohdear
+documentation: https://github.com/ohdearapp/ansible-collection-ohdear#readme
+homepage: https://ohdear.app
+issues: https://github.com/ohdearapp/ansible-collection-ohdear/issues
+build_ignore:
+  - .github
+  - .gitignore
+  - .nox
+  - .pytest_cache
+  - .ruff_cache
+  - .venv
+  - .ansible-lint
+  - .yamllint
+  - .yamllint-docs
+  - ruff.toml
+  - REUSE.toml
+  - "*.tar.gz"
+  - antsibull-nox.toml
+  - noxfile.py
+  - tests/output
