@@ -148,14 +148,19 @@ nox -e ansible-test-integration-2.22-3.14
 
 The unit and integration tests run against an in-memory fake of the Oh Dear API in `tests/integration/targets/setup_fake_ohdear`. They need no API token and never create monitors on ohdear.app. When a module starts using a new endpoint, add it to the fake first.
 
-Every pull request that changes `plugins/` needs a [changelog fragment](https://docs.ansible.com/projects/ansible/latest/community/development_process.html#creating-a-changelog-fragment) in `changelogs/fragments/`.
-
 ## Releasing
 
-1. Set the new version in `galaxy.yml` and in `plugins/module_utils/_version.py`. The User-Agent carries the second one, and a unit test checks that the two are the same.
-2. Add a fragment with a `release_summary`, then run `antsibull-changelog release`. This writes `CHANGELOG.md`.
-3. Merge that change to `main`, then push a tag with the version, for example `1.1.0`.
-4. The release workflow builds the collection and attests the tarball. Then it waits for a maintainer to approve the `galaxy` environment. After that approval, it publishes to Galaxy and makes a GitHub release.
+Every change goes through a pull request. Nobody can push to `main` directly, and a pull request can only be merged when CI is green and the branch is up to date with `main`.
+
+A merge to `main` releases itself when the version in `galaxy.yml` has no tag yet. The release workflow builds the collection and attests the tarball. Then it publishes the collection to Galaxy, tags the merge commit and makes a GitHub release.
+
+So a pull request that changes `plugins/` or `meta/` has to carry its own release. CI checks these three steps:
+
+1. Add a [changelog fragment](https://docs.ansible.com/projects/ansible/latest/community/development_process.html#creating-a-changelog-fragment) in `changelogs/fragments/`.
+2. Set the new version in `galaxy.yml` and in `plugins/module_utils/_version.py`. The User-Agent carries the second one. Pick the version from the fragment: `breaking_changes` or `major_changes` raise the major version, `minor_changes` the minor version, and `bugfixes` the patch version.
+3. Run `antsibull-changelog release`. This moves the fragments into `CHANGELOG.md`.
+
+A pull request that changes neither `plugins/` nor `meta/` can keep the version. Its change ships with the next release.
 
 Check a downloaded tarball with `gh attestation verify ohdearapp-ohdear-1.1.0.tar.gz --repo ohdearapp/ansible-collection-ohdear`.
 

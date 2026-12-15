@@ -33,9 +33,8 @@ jobs:
       - name: Run the default nox sessions
         uses: ansible-community/antsibull-nox@df367a3e6695b8c85222124f954bd37c27a8b396  # 1.11.1
 
-  changelog:
-    name: Changelog fragment
-    # ansible-test's changelog sanity test already lints the fragments on every run.
+  release-check:
+    name: Version and changelog
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -44,21 +43,78 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Require a fragment when a pull request changes plugins
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.3
+      # Every merge to main whose galaxy.yml version has no tag yet is released.
+      # So a pull request that changes what Ansible runs has to carry its own release.
+      - name: Require a release when a pull request changes plugins or meta
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          changed="$(git diff --name-only "$BASE_SHA"...HEAD)"
-          if ! grep -q '^plugins/' <<< "$changed"; then
-            exit 0
-          fi
-          # A release pull request moves its fragments into changelog.yaml.
-          if grep -qE '^changelogs/(fragments/|changelog\.yaml$)' <<< "$changed"; then
-            exit 0
-          fi
-          echo "::error::This pull request changes plugins/, so it needs a changelog fragment in changelogs/fragments/."
-          exit 1
+          python - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          import yaml
+
+          def git(*args):
+              return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+          base_sha = os.environ["BASE_SHA"]
+          changed = git("diff", "--name-only", base_sha + "...HEAD").split()
+          base_version = yaml.safe_load(git("show", base_sha + ":galaxy.yml"))["version"]
+          version = yaml.safe_load(open("galaxy.yml"))["version"]
+          releases_a_change = any(path.startswith(("plugins/", "meta/")) for path in changed)
+
+          if version == base_version:
+              if releases_a_change:
+                  sys.exit(
+                      "This pull request changes plugins/ or meta/, so it has to release a new version. "
+                      "Add a changelog fragment, set the new version in galaxy.yml and plugins/module_utils/_version.py, "
+                      "then run antsibull-changelog release."
+                  )
+              sys.exit(0)
+
+          def parse(text):
+              return tuple(int(part) for part in text.split("."))
+
+          if parse(version) <= parse(base_version):
+              sys.exit("galaxy.yml has version %s, which is not higher than %s on main." % (version, base_version))
+          user_agent_version = re.search(r'COLLECTION_VERSION = "(.+)"', open("plugins/module_utils/_version.py").read()).group(1)
+          if user_agent_version != version:
+              sys.exit("galaxy.yml has version %s, but plugins/module_utils/_version.py has %s." % (version, user_agent_version))
+          if version not in yaml.safe_load(open("changelogs/changelog.yaml"))["releases"]:
+              sys.exit("changelogs/changelog.yaml has no release %s. Run antsibull-changelog release." % version)
+          leftover = [name for name in os.listdir("changelogs/fragments") if name != ".keep"]
+          if leftover:
+              sys.exit("Fragments are left in changelogs/fragments after the release: %s. Run antsibull-changelog release." % ", ".join(leftover))
+          PY
 
   ansible-test:
     name: ansible-test
     uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@df367a3e6695b8c85222124f954bd37c27a8b396  # 1.11.1
+
+  # The main branch ruleset requires this one check, so a change to the matrix needs no ruleset change.
+  all-checks:
+    name: All checks
+    if: always()
+    needs:
+      - checks
+      - release-check
+      - ansible-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when a check failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          if grep -qE 'failure|cancelled' <<< "$RESULTS"; then
+            exit 1
+          fi
