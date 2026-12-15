@@ -3,52 +3,81 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Pushing a tag like 1.2.0 builds the collection from that tag, and attests the tarball.
-# Then it publishes the tarball to Ansible Galaxy and attaches it to a GitHub release.
-# Publishing runs in the "galaxy" environment. Give that environment a required reviewer,
-# so nothing is published before a maintainer approves it.
+# Every push to main whose galaxy.yml version has no tag yet releases that version.
+# It builds the collection, attests the tarball and publishes it to Ansible Galaxy.
+# Then it tags the commit and attaches the tarball to a GitHub release.
+# Pull request CI makes sure that a change to plugins/ or meta/ always carries a new version.
 
 name: Release
 "on":
   push:
-    tags:
-      - "[0-9]+.[0-9]+.[0-9]+"
+    branches:
+      - main
+  # Runs the same check by hand, for example after a failed publish was fixed.
+  workflow_dispatch:
+
+# Two merges in a row release one after the other, never at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-env:
-  TARBALL: ohdearapp-ohdear-${{ github.ref_name }}.tar.gz
-
 jobs:
+  plan:
+    name: Find the version to release
+    # A manual run from another branch must never publish that branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the version and look for its tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version: *//p' galaxy.yml)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" > /dev/null 2>&1; then
+            echo "Version $version is already tagged, so there is nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Version $version has no tag yet, so it gets released."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
       attestations: write
+    env:
+      TARBALL: ohdearapp-ohdear-${{ needs.plan.outputs.version }}.tar.gz
     steps:
-      - name: Check out the tag
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Check that the tag is on main
-        run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag the release on a commit that is on main."
-            exit 1
-          fi
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"
       - name: Install ansible-core
         run: python -m pip install --disable-pip-version-check ansible-core==2.22.1
-      - name: Check that the tag, galaxy.yml, the User-Agent and the changelog agree
+      - name: Check that galaxy.yml, the User-Agent and the changelog agree
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.version }}
         run: |
           python - "$TAG" <<'PY'
           import re
@@ -60,7 +89,7 @@ jobs:
           galaxy_version = yaml.safe_load(open("galaxy.yml"))["version"]
           user_agent_version = re.search(r'COLLECTION_VERSION = "(.+)"', open("plugins/module_utils/_version.py").read()).group(1)
           if not tag == galaxy_version == user_agent_version:
-              sys.exit("Tag %s, galaxy.yml %s and _version.py %s must be the same." % (tag, galaxy_version, user_agent_version))
+              sys.exit("Version %s, galaxy.yml %s and _version.py %s must be the same." % (tag, galaxy_version, user_agent_version))
           if tag not in yaml.safe_load(open("changelogs/changelog.yaml"))["releases"]:
               sys.exit("changelogs/changelog.yaml has no release %s. Run antsibull-changelog release first." % tag)
           PY
@@ -77,30 +106,17 @@ jobs:
           path: ${{ env.TARBALL }}
           if-no-files-found: error
 
-  github-release:
-    name: GitHub release
-    needs: galaxy
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: collection
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" "$TARBALL" --repo "$GITHUB_REPOSITORY" --title "$TAG" \
-            --notes "See the [changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md) for what changed."
-
   galaxy:
     name: Publish to Ansible Galaxy
-    needs: build
+    needs:
+      - plan
+      - build
     runs-on: ubuntu-latest
     environment: galaxy
+    env:
+      TARBALL: ohdearapp-ohdear-${{ needs.plan.outputs.version }}.tar.gz
+      VERSION: ${{ needs.plan.outputs.version }}
+      VERSIONS_URL: https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/ohdearapp/ohdear/versions
     steps:
       - name: Download the tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -113,6 +129,37 @@ jobs:
       - name: Publish
         env:
           GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
+        # Galaxy refuses a version it already has. That happens when an earlier run published
+        # and then failed to tag, so the publish is skipped and the run goes on to tag.
         run: |
+          if curl -sf "$VERSIONS_URL/$VERSION/" > /dev/null; then
+            echo "Galaxy already has version $VERSION."
+            exit 0
+          fi
           python -m pip install --disable-pip-version-check ansible-core==2.22.1
           ansible-galaxy collection publish "$TARBALL" --token "$GALAXY_API_KEY"
+
+  github-release:
+    name: Tag and GitHub release
+    needs:
+      - plan
+      - galaxy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TARBALL: ohdearapp-ohdear-${{ needs.plan.outputs.version }}.tar.gz
+    steps:
+      - name: Download the tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: collection
+      # gh creates the tag on the released commit. Tagging last means a failed publish leaves no tag,
+      # so the next run of this workflow tries the release again.
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.version }}
+        run: |
+          gh release create "$TAG" "$TARBALL" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes "See the [changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md) for what changed."
